@@ -1,3 +1,4 @@
+// visit_scheduler_screen.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,14 +7,16 @@ import 'package:rentit/main/MyActivityScreen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VisitSchedulerScreen extends ConsumerStatefulWidget {
-  final int propertyId;
-  final int? visitId;
-  final String? initialTime;
-  final String? initialDate;
+  final int    propertyId;
+  final String propertyType;
+  final int?   visitId;      // non-null → reschedule mode (PATCH)
+  final String? initialTime; // "HH:mm" 24-hour from API
+  final String? initialDate; // "YYYY-MM-DD"
 
   const VisitSchedulerScreen({
     super.key,
     required this.propertyId,
+    required this.propertyType,
     this.visitId,
     this.initialTime,
     this.initialDate,
@@ -24,349 +27,795 @@ class VisitSchedulerScreen extends ConsumerStatefulWidget {
       _VisitSchedulerScreenState();
 }
 
-class _VisitSchedulerScreenState extends ConsumerState<VisitSchedulerScreen> {
-  static const String API_BASE = "https://rentit-vp5s.onrender.com";
+class _VisitSchedulerScreenState
+    extends ConsumerState<VisitSchedulerScreen> {
 
-  int activeIndex = 0;
+  // ── Config ─────────────────────────────────────────────────────────────────
+  static const String _kBase = 'http://10.128.3.103:5000';
+
+  // ── UI State ───────────────────────────────────────────────────────────────
+  int     activeIndex  = 0;
   String? selectedTime;
-  bool loading = false;
+  bool    loading      = false;
 
+  // ── Availability from API ──────────────────────────────────────────────────
+  String?  fetchedStartTime;
+  String?  fetchedEndTime;
+  bool     fetchedAllDay = false;
   DateTime? availableFrom;
+
+  // Guard: pre-select time only once
+  bool _timePreselected = false;
+
+  // ── Lifecycle ──────────────────────────────────────────────────────────────
 
   @override
   void initState() {
     super.initState();
-    fetchAvailability();
-    if (widget.initialTime != null) {
-      selectedTime = widget.initialTime;
-    }
+    _fetchAvailability();
   }
 
-  /* ───────── FETCH ───────── */
-  Future<void> fetchAvailability() async {
+  // ── API: Fetch property availability ──────────────────────────────────────
+
+  Future<void> _fetchAvailability() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString("token");
+      final token = prefs.getString('token');
+      final type  = widget.propertyType.toLowerCase().trim();
+
+      final String endpoint;
+      if (type.contains('flatmate')) {
+        endpoint = '$_kBase/flatmate/${widget.propertyId}';
+      } else if (type.contains('commercial')) {
+        endpoint = '$_kBase/commercial/${widget.propertyId}';
+      } else if (type.contains('apartment')) {
+        endpoint = '$_kBase/apartment/${widget.propertyId}';
+      } else {
+        endpoint = '$_kBase/property/${widget.propertyId}';
+      }
+
+      debugPrint('📌 PROPERTY TYPE  : ${widget.propertyType}');
+      debugPrint('📌 FETCH ENDPOINT : $endpoint');
 
       final res = await http.get(
-        Uri.parse("$API_BASE/property/${widget.propertyId}"),
-        headers: {"Authorization": "Bearer $token"},
+        Uri.parse(endpoint),
+        headers: {
+          if (token != null) 'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
       );
 
-      if (res.statusCode == 200) {
-        final p = jsonDecode(res.body);
+      debugPrint('📌 STATUS CODE    : ${res.statusCode}');
 
-        setState(() {
-          availableFrom = DateTime.parse(p["availableFrom"]);
-        });
+      DateTime fromDate  = DateTime.now();
+      String?  startTime;
+      String?  endTime;
+      bool     allDay    = false;
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body) as Map<String, dynamic>;
+
+        try {
+          final raw = data['availableFrom'];
+          if (raw != null && raw.toString().isNotEmpty) {
+            fromDate = DateTime.parse(raw.toString());
+          }
+        } catch (_) {}
+
+        startTime = data['startTime']?.toString();
+        endTime   = data['endTime']?.toString();
+        allDay    = data['availableAllDay'] == true;
       }
+
+      if (!mounted) return;
+
+      setState(() {
+        availableFrom    = fromDate;
+        fetchedStartTime = startTime;
+        fetchedEndTime   = endTime;
+        fetchedAllDay    = allDay;
+      });
+
+      debugPrint('✅ availableFrom    : $availableFrom');
+      debugPrint('✅ fetchedStartTime : $fetchedStartTime');
+      debugPrint('✅ fetchedEndTime   : $fetchedEndTime');
+      debugPrint('✅ fetchedAllDay    : $fetchedAllDay');
+
+      _preSelectInitialDate();
+      _scheduleTimePreselection();
     } catch (e) {
-      debugPrint(e.toString());
+      debugPrint('❌ _fetchAvailability error: $e');
+      if (!mounted) return;
+      setState(() {
+        availableFrom    = DateTime.now();
+        fetchedStartTime = null;
+        fetchedEndTime   = null;
+        fetchedAllDay    = false;
+      });
+      _preSelectInitialDate();
+      _scheduleTimePreselection();
     }
   }
 
-  /* ───────── DATES ───────── */
-  List<DateTime> getDates() {
+  // ── Pre-select initial date chip ───────────────────────────────────────────
+
+  void _preSelectInitialDate() {
+    if (widget.initialDate == null || availableFrom == null || !mounted) return;
+
+    try {
+      final target = DateTime.parse(widget.initialDate!).toLocal();
+      final dates  = _getDates();
+
+      final idx = dates.indexWhere((d) =>
+          d.year == target.year &&
+          d.month == target.month &&
+          d.day == target.day);
+
+      if (idx >= 0) {
+        setState(() => activeIndex = idx);
+        debugPrint('✅ Pre-selected date index: $idx → ${dates[idx]}');
+      } else {
+        debugPrint('⚠️  Initial date not in range — defaulting to index 0');
+      }
+    } catch (e) {
+      debugPrint('❌ _preSelectInitialDate error: $e');
+    }
+  }
+
+  // ── Pre-select initial time slot ───────────────────────────────────────────
+
+  void _scheduleTimePreselection() {
+    if (widget.initialTime == null || _timePreselected) return;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _timePreselected) return;
+      _timePreselected = true;
+
+      try {
+        final t24   = _convertTo24(widget.initialTime!);
+        final parts = t24.split(':');
+        if (parts.length != 2) return;
+
+        final h = int.tryParse(parts[0]);
+        final m = int.tryParse(parts[1]);
+        if (h == null || m == null) return;
+
+        final formatted = TimeOfDay(hour: h, minute: m).format(context);
+        debugPrint('⏰ Looking for slot: "$formatted"');
+
+        final slots = _generateTimeSlots();
+        if (slots.contains(formatted)) {
+          setState(() => selectedTime = formatted);
+          debugPrint('✅ Pre-selected time: $formatted');
+        } else {
+          debugPrint('⚠️  Slot "$formatted" not found in list');
+        }
+      } catch (e) {
+        debugPrint('❌ _scheduleTimePreselection error: $e');
+      }
+    });
+  }
+
+  // ── Date helpers ───────────────────────────────────────────────────────────
+
+  List<DateTime> _getDates() {
     final today = DateTime.now();
-
-    final start = today.isAfter(availableFrom!) ? today : availableFrom!;
-
+    final from  = availableFrom ?? today;
+    final start = today.isAfter(from) ? today : from;
     return List.generate(15, (i) => start.add(Duration(days: i)));
   }
 
-  /* ───────── TIME SLOTS (7AM–10PM) ───────── */
-  List<String> generateTimeSlots() {
-    List<String> slots = [];
+  // ── Time-slot generation ───────────────────────────────────────────────────
 
-    for (int h = 7; h <= 22; h++) {
-      for (int m = 0; m < 60; m += 30) {
-        final time = TimeOfDay(hour: h, minute: m);
-        slots.add(time.format(context));
-      }
+  List<String> _generateTimeSlots() {
+    // All-day: full 24-hour range in 30-min steps
+    if (fetchedAllDay) {
+      return [
+        for (int h = 0; h < 24; h++)
+          for (int m = 0; m < 60; m += 30)
+            TimeOfDay(hour: h, minute: m).format(context),
+      ];
     }
 
+    // No availability set: fallback 7 AM – 10 PM
+    if (fetchedStartTime == null || fetchedEndTime == null) {
+      return [
+        for (int h = 7; h <= 22; h++)
+          for (int m = 0; m < 60; m += 30)
+            TimeOfDay(hour: h, minute: m).format(context),
+      ];
+    }
+
+    // Use fetched start/end
+    final start24 = _convertTo24(fetchedStartTime!);
+    final end24   = _convertTo24(fetchedEndTime!);
+
+    int toMinutes(String t) {
+      final p = t.split(':');
+      return int.parse(p[0]) * 60 + int.parse(p[1]);
+    }
+
+    final startMin = toMinutes(start24);
+    final endMin   = toMinutes(end24);
+    final slots    = <String>[];
+
+    for (int min = startMin; min < endMin; min += 30) {
+      slots.add(TimeOfDay(hour: min ~/ 60, minute: min % 60).format(context));
+    }
+
+    debugPrint('✅ Generated ${slots.length} time slots');
     return slots;
   }
 
-  // List<String> timeSlots = [
-  //   "07:00 AM",
-  //   "07:30 AM",
-  //   "08:00 AM",
-  //   "08:30 AM",
-  //   "09:00 AM",
-  //   "09:30 AM",
-  //   "10:00 AM",
-  //   "10:30 AM",
-  //   "11:00 AM",
-  //   "11:30 AM",
-  //   "12:00 PM",
-  //   "12:30 PM",
-  //   "01:00 PM",
-  //   "01:30 PM",
-  //   "02:00 PM",
-  //   "02:30 PM",
-  //   "03:00 PM",
-  //   "03:30 PM",
-  //   "04:13 PM",
-  //   "04:30 PM",
-  //   "05:00 PM",
-  //   "05:30 PM",
-  //   "06:00 PM",
-  //   "06:30 PM",
-  //   "07:00 PM",
-  //   "07:54 PM",
-  //   "08:05 PM",
-  //   "08:54 PM",
-  //   "09:29 PM",
-  //   "09:52 PM",
-  //   "09:53 PM",
-  // ];
+  // ── Conversion helpers ─────────────────────────────────────────────────────
 
-  String convertTo24(String time) {
-    final parts = time.split(" ");
-    final hm = parts[0].split(":");
-    int hour = int.parse(hm[0]);
-    final minute = hm[1];
+  /// Any time string → "HH:mm" 24-hour format.
+  String _convertTo24(String time) {
+    try {
+      time = time.trim().replaceAll(RegExp(r'\s+'), ' ');
 
-    if (parts[1] == "PM" && hour != 12) hour += 12;
-    if (parts[1] == "AM" && hour == 12) hour = 0;
+      if (!time.toUpperCase().contains('AM') &&
+          !time.toUpperCase().contains('PM')) {
+        final parts = time.split(':');
+        if (parts.length >= 2) {
+          final h = int.parse(parts[0]);
+          final m = parts[1].padLeft(2, '0');
+          return '${h.toString().padLeft(2, '0')}:$m';
+        }
+      }
 
-    return "${hour.toString().padLeft(2, '0')}:$minute";
+      final parts = time.split(' ');
+      if (parts.length != 2) throw FormatException('Bad format: $time');
+
+      final hm     = parts[0].split(':');
+      if (hm.length != 2) throw FormatException('Bad hm: $time');
+
+      int    hour   = int.parse(hm[0]);
+      final  minute = hm[1];
+      final  period = parts[1].toUpperCase();
+
+      if (period == 'PM' && hour != 12) hour += 12;
+      if (period == 'AM' && hour == 12) hour  = 0;
+
+      return '${hour.toString().padLeft(2, '0')}:$minute';
+    } catch (e) {
+      debugPrint('❌ _convertTo24("$time") error: $e');
+      return '00:00';
+    }
   }
 
-  bool isPastTime(String time, DateTime selectedDate) {
-    final now = DateTime.now();
-    final t24 = convertTo24(time);
-
-    final dt = DateTime.parse("${selectedDate.toString().split(" ")[0]}T$t24");
-
-    return dt.isBefore(now);
+  /// True if the slot's datetime is in the past for the selected date.
+  bool _isPastTime(String slotTime, DateTime selectedDate) {
+    try {
+      final t24  = _convertTo24(slotTime);
+      final date = '${selectedDate.year}-'
+          '${selectedDate.month.toString().padLeft(2, '0')}-'
+          '${selectedDate.day.toString().padLeft(2, '0')}';
+      final dt = DateTime.parse('${date}T$t24');
+      return dt.isBefore(DateTime.now());
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> handleConfirm(List<DateTime> dates) async {
+  // ── Confirm / Submit ───────────────────────────────────────────────────────
+
+  Future<void> _handleConfirm(List<DateTime> dates) async {
     if (selectedTime == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("Select time ⚠️")));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a time slot ⚠️')),
+      );
       return;
     }
 
+    setState(() => loading = true);
+
     try {
-      setState(() => loading = true);
-
       final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString("token");
+      final token = prefs.getString('token');
+      if (token == null) throw Exception('User not logged in');
 
-      if (token == null) throw Exception("User not logged in");
+      final date    = dates[activeIndex];
+      final dateStr = '${date.year}-'
+          '${date.month.toString().padLeft(2, '0')}-'
+          '${date.day.toString().padLeft(2, '0')}';
+      final time24  = _convertTo24(selectedTime!);
 
-      final date = dates[activeIndex].toString().split(" ")[0];
-      final time24 = convertTo24(selectedTime!);
+      debugPrint('📤 Date    : $dateStr');
+      debugPrint('📤 Time    : $time24');
+      debugPrint('📤 VisitId : ${widget.visitId}');
 
-      http.Response res;
+      late http.Response res;
 
-      // 🔥 🔁 RESCHEDULE MODE
       if (widget.visitId != null) {
+        // ── RESCHEDULE: PATCH /visit/:id/reschedule ────────────────
+        debugPrint('🔁 Sending PATCH /visit/${widget.visitId}/reschedule');
+
         res = await http.patch(
-          Uri.parse("$API_BASE/visit/${widget.visitId}/reschedule"),
+          Uri.parse('$_kBase/visit/${widget.visitId}/reschedule'),
           headers: {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer $token",
+            'Content-Type':  'application/json',
+            'Authorization': 'Bearer $token',
           },
-          body: jsonEncode({"date": date, "time": time24}),
+          body: jsonEncode({'date': dateStr, 'time': time24}),
         );
-      }
-      // 🆕 NEW BOOKING
-      else {
+      } else {
+        // ── NEW BOOKING: POST /visit ───────────────────────────────
+        debugPrint('📅 Sending POST /visit');
+
         res = await http.post(
-          Uri.parse("$API_BASE/visit"),
+          Uri.parse('$_kBase/visit'),
           headers: {
-            "Content-Type": "application/json",
-            "Authorization": "Bearer $token",
+            'Content-Type':  'application/json',
+            'Authorization': 'Bearer $token',
           },
           body: jsonEncode({
-            "propertyId": widget.propertyId,
-            "date": date,
-            "time": time24,
+            'propertyId':   widget.propertyId,
+            'date':         dateStr,
+            'time':         time24,
+            'propertyType': widget.propertyType,
           }),
         );
       }
 
-      // ✅ SUCCESS
+      debugPrint('📥 Status : ${res.statusCode}');
+      debugPrint('📥 Body   : ${res.body}');
+
       if (res.statusCode == 200 || res.statusCode == 201) {
+        if (!mounted) return;
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
               widget.visitId != null
-                  ? "Visit rescheduled 🔁"
-                  : "Visit booked 🔥",
+                  ? '✅ Visit rescheduled successfully!'
+                  : '✅ Visit booked successfully!',
             ),
+            backgroundColor: Colors.green.shade600,
           ),
         );
 
-        ref.invalidate(visitProvider); // 🔥 refresh MyActivity
+        // Refresh the visits list in MyActivity
+        ref.invalidate(visitProvider);
 
-        Navigator.pop(context);
+        Navigator.pop(context, true); // return true = success signal
       } else {
-        final error = jsonDecode(res.body);
-        throw error["message"] ?? "Something went wrong";
+        // Parse error message from response
+        String errMsg = 'Something went wrong. Please try again.';
+        try {
+          final body = jsonDecode(res.body);
+          errMsg = body['message']?.toString() ??
+              body['error']?.toString() ??
+              errMsg;
+        } catch (_) {
+          if (res.body.isNotEmpty) errMsg = res.body;
+        }
+        throw errMsg;
       }
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(e.toString())));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString()),
+          backgroundColor: Colors.red.shade600,
+        ),
+      );
     } finally {
-      setState(() => loading = false);
+      if (mounted) setState(() => loading = false);
     }
   }
 
-  /* ───────── UI ───────── */
+  // ── Build ──────────────────────────────────────────────────────────────────
+
   @override
   Widget build(BuildContext context) {
     if (availableFrom == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(
+          title: Text(
+            widget.visitId != null ? 'Reschedule Visit' : 'Schedule Visit',
+            style: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+          elevation:       0,
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
     }
 
-    final dates = getDates();
-    final slots = generateTimeSlots();
-    // final slots = timeSlots;
+    final dates        = _getDates();
+    final slots        = _generateTimeSlots();
+    final isReschedule = widget.visitId != null;
 
     return Scaffold(
-      appBar: AppBar(title: const Text("Schedule Visit")),
-      body: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            const Text(
-              "Schedule your FREE visit",
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: Text(
+          isReschedule ? 'Reschedule Visit' : 'Schedule Visit',
+          style: const TextStyle(fontWeight: FontWeight.w700),
+        ),
+        elevation:       0,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
 
-            const SizedBox(height: 16),
-
-            // 📅 DATE
-            SizedBox(
-              height: 80,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: dates.length,
-                itemBuilder: (_, i) {
-                  final d = dates[i];
-
-                  return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        activeIndex = i;
-                        selectedTime = null;
-                      });
-                    },
-                    child: Container(
-                      width: 70,
-                      margin: const EdgeInsets.only(right: 10),
-                      decoration: BoxDecoration(
-                        color: activeIndex == i
-                            ? Colors.teal
-                            : Colors.grey.shade200,
-                        borderRadius: BorderRadius.circular(12),
+                  // ── Header banner ──────────────────────────────────────
+                  Container(
+                    width:   double.infinity,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF1A2B40), Color(0xFF2F4253)],
+                        begin:  Alignment.topLeft,
+                        end:    Alignment.bottomRight,
                       ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            "${d.day}",
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          isReschedule
+                              ? Icons.event_repeat_rounded
+                              : Icons.calendar_month_rounded,
+                          color: Colors.white70,
+                          size:  28,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          isReschedule
+                              ? 'Choose a new date & time'
+                              : 'Schedule your FREE visit',
+                          style: const TextStyle(
+                            color:      Colors.white,
+                            fontSize:   18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Property type: ${widget.propertyType}',
+                          style: const TextStyle(
+                              color: Colors.white60, fontSize: 12),
+                        ),
+                        if (isReschedule) ...[
+                          const SizedBox(height: 4),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
+                            decoration: BoxDecoration(
+                              color:        Colors.orange.withOpacity(0.25),
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: const Text(
+                              '📅 Rescheduling existing visit',
+                              style: TextStyle(
+                                  color: Colors.orangeAccent, fontSize: 11),
                             ),
                           ),
-                          Text(
-                            [
-                              "Sun",
-                              "Mon",
-                              "Tue",
-                              "Wed",
-                              "Thu",
-                              "Fri",
-                              "Sat",
-                            ][d.weekday % 7],
+                        ],
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // ── Select Date ────────────────────────────────────────
+                  const Text(
+                    'Select Date',
+                    style: TextStyle(
+                      fontSize:   15,
+                      fontWeight: FontWeight.w700,
+                      color:      Color(0xFF111827),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  SizedBox(
+                    height: 80,
+                    child: ListView.builder(
+                      scrollDirection: Axis.horizontal,
+                      itemCount:       dates.length,
+                      itemBuilder: (_, i) {
+                        final d        = dates[i];
+                        final isActive = activeIndex == i;
+
+                        return GestureDetector(
+                          onTap: () => setState(() {
+                            activeIndex      = i;
+                            selectedTime     = null;
+                            // Mark as manually changed so auto-select
+                            // doesn't re-run
+                            _timePreselected = true;
+                          }),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            width:  70,
+                            margin: const EdgeInsets.only(right: 10),
+                            decoration: BoxDecoration(
+                              color: isActive
+                                  ? const Color(0xFF1A2B40)
+                                  : Colors.grey.shade100,
+                              borderRadius: BorderRadius.circular(12),
+                              border: isActive
+                                  ? null
+                                  : Border.all(color: Colors.grey.shade300),
+                            ),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  '${d.day}',
+                                  style: TextStyle(
+                                    fontSize:   18,
+                                    fontWeight: FontWeight.bold,
+                                    color: isActive
+                                        ? Colors.white
+                                        : Colors.black87,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _weekdayLabel(d.weekday),
+                                  style: TextStyle(
+                                    fontSize:   11,
+                                    fontWeight: FontWeight.w500,
+                                    color: isActive
+                                        ? Colors.white70
+                                        : Colors.grey.shade600,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  _monthLabel(d.month),
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: isActive
+                                        ? Colors.white54
+                                        : Colors.grey.shade400,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // ── Select Time ────────────────────────────────────────
+                  Row(
+                    children: [
+                      const Text(
+                        'Select Time',
+                        style: TextStyle(
+                          fontSize:   15,
+                          fontWeight: FontWeight.w700,
+                          color:      Color(0xFF111827),
+                        ),
+                      ),
+                      const Spacer(),
+                      if (selectedTime != null)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color:        const Color(0xFFFFF3E0),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(color: Colors.orange.shade300),
+                          ),
+                          child: Text(
+                            selectedTime!,
+                            style: const TextStyle(
+                              fontSize:   12,
+                              fontWeight: FontWeight.w600,
+                              color:      Color(0xFFE65100),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+
+                  slots.isEmpty
+                      ? Container(
+                          width:   double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color:        Colors.grey.shade100,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Center(
+                            child: Text(
+                              'No time slots available for this property.',
+                              style: TextStyle(
+                                  fontSize: 13, color: Colors.grey),
+                            ),
+                          ),
+                        )
+                      : GridView.builder(
+                          shrinkWrap: true,
+                          physics:    const NeverScrollableScrollPhysics(),
+                          itemCount:  slots.length,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount:   3,
+                            childAspectRatio: 2.5,
+                            crossAxisSpacing: 8,
+                            mainAxisSpacing:  8,
+                          ),
+                          itemBuilder: (_, i) {
+                            final slotTime  = slots[i];
+                            final isPast    = _isPastTime(
+                                slotTime, dates[activeIndex]);
+                            final isSelected = selectedTime == slotTime;
+
+                            return GestureDetector(
+                              onTap: isPast
+                                  ? null
+                                  : () => setState(
+                                      () => selectedTime = slotTime),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 150),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? Colors.orange.shade50
+                                      : isPast
+                                          ? Colors.grey.shade200
+                                          : Colors.grey.shade100,
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? Colors.orange
+                                        : Colors.grey.shade300,
+                                    width: isSelected ? 2 : 1,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    slotTime,
+                                    style: TextStyle(
+                                      fontSize:   12,
+                                      fontWeight: isSelected
+                                          ? FontWeight.bold
+                                          : FontWeight.w500,
+                                      color: isSelected
+                                          ? Colors.orange.shade800
+                                          : isPast
+                                              ? Colors.grey.shade400
+                                              : Colors.black87,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+
+                  const SizedBox(height: 20),
+
+                  // ── Selected summary card ──────────────────────────────
+                  if (selectedTime != null)
+                    Container(
+                      width:   double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color:        const Color(0xFFF0FAF4),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: const Color(0xFF0A7C66).withOpacity(0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.check_circle_rounded,
+                              color: Color(0xFF0A7C66), size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  isReschedule
+                                      ? 'Rescheduling to'
+                                      : 'Visit scheduled for',
+                                  style: const TextStyle(
+                                      fontSize: 11, color: Colors.grey),
+                                ),
+                                Text(
+                                  '${_weekdayLabel(dates[activeIndex].weekday)}, '
+                                  '${dates[activeIndex].day} '
+                                  '${_monthLabel(dates[activeIndex].month)} '
+                                  '${dates[activeIndex].year} '
+                                  'at $selectedTime',
+                                  style: const TextStyle(
+                                    fontSize:   13,
+                                    fontWeight: FontWeight.w700,
+                                    color:      Color(0xFF0A7C66),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ],
                       ),
                     ),
-                  );
-                },
+
+                  const SizedBox(height: 100),
+                ],
               ),
             ),
+          ),
 
-            const SizedBox(height: 20),
-
-            // 🕒 TIME GRID
-            Expanded(
-              child: GridView.builder(
-                itemCount: slots.length,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  childAspectRatio: 2.5,
+          // ── Confirm button ─────────────────────────────────────────────
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color:      Colors.black.withOpacity(0.08),
+                  blurRadius: 12,
+                  offset:     const Offset(0, -4),
                 ),
-                itemBuilder: (_, i) {
-                  final time = slots[i];
-                  final isPast = isPastTime(time, dates[activeIndex]);
-
-                  final disabled = isPast;
-
-                  return GestureDetector(
-                    onTap: disabled
-                        ? null
-                        : () => setState(() {
-                            selectedTime = time;
-                          }),
-                    child: Container(
-                      margin: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: selectedTime == time
-                            ? Colors.orange.shade100
-                            : disabled
-                            ? Colors.grey.shade300
-                            : Colors.grey.shade200,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: selectedTime == time
-                              ? Colors.orange
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                      child: Center(
-                        child: Text(
-                          time,
-                          style: TextStyle(
-                            color: disabled
-                                ? Colors.grey
-                                : selectedTime == time
-                                ? Colors.orange.shade800
-                                : Colors.black,
-                            fontWeight: selectedTime == time
-                                ? FontWeight.bold
-                                : FontWeight.normal,
-                          ),
-                        ),
+              ],
+            ),
+            child: ElevatedButton(
+              onPressed: loading ? null : () => _handleConfirm(dates),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1A2B40),
+                foregroundColor: Colors.white,
+                padding:         const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                elevation: 0,
+              ),
+              child: loading
+                  ? const SizedBox(
+                      height: 20,
+                      width:  20,
+                      child:  CircularProgressIndicator(
+                          color: Colors.white, strokeWidth: 2),
+                    )
+                  : Text(
+                      isReschedule
+                          ? 'Confirm Reschedule'
+                          : 'Confirm Booking',
+                      style: const TextStyle(
+                        fontSize:   15,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                  );
-                },
-              ),
             ),
-
-            // ✅ BUTTON
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                onPressed: loading ? null : () => handleConfirm(dates),
-                child: Text(loading ? "Booking..." : "Confirm Booking"),
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
+  }
+
+  // ── Label helpers ──────────────────────────────────────────────────────────
+
+  String _weekdayLabel(int weekday) {
+    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return days[(weekday - 1).clamp(0, 6)];
+  }
+
+  String _monthLabel(int month) {
+    const months = [
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    return months[(month - 1).clamp(0, 11)];
   }
 }

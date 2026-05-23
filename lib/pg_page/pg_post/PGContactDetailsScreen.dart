@@ -1,7 +1,10 @@
+
+// PGContactDetailsScreen.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:rentit/screen/PG_Hostel/PGSchedule.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class PGContactDetailsScreen extends StatefulWidget {
@@ -12,88 +15,154 @@ class PGContactDetailsScreen extends StatefulWidget {
 }
 
 class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
-  final String baseUrl = "https://rentit-vp5s.onrender.com";
+  final String baseUrl = "http://10.128.3.103:5000";
 
   final nameController = TextEditingController();
   final mobileController = TextEditingController();
 
-  bool whatsappUpdates = false;
+  bool whatsappUpdates = true;
   bool isLoading = false;
   String? whoShowsProperty;
+  @override
+  void initState() {
+    super.initState();
+    loadExistingData();
+  }
 
   // ── Steps ─────────────────────────────────────────────────────────────────
-  final int currentStep = 5; // Contact = step 6
+  final int currentStep = 6; // Contact = step 6
   final List<String> visibleSteps = [
     "Amenities",
     "Photos",
     "Contact",
     "Verify",
   ];
+  Future<void> loadExistingData() async {
+    final prefs = await SharedPreferences.getInstance();
+    final propertyId = prefs.getInt("propertyId");
+    final token = prefs.getString("token");
+
+    if (propertyId == null || token == null) return;
+
+    try {
+      final res = await http.get(
+        Uri.parse("$baseUrl/property/$propertyId"),
+        headers: {"Authorization": "Bearer $token"},
+      );
+
+      print("📦 CONTACT RESPONSE: ${res.body}");
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        if (!mounted) return;
+        setState(() {
+          // ✅ NAME
+          nameController.text = data["contactName"] ?? "";
+
+          // ✅ MOBILE
+          mobileController.text = data["mobileNo"] ?? "";
+
+          // ✅ WHATSAPP
+          whatsappUpdates = data["whatsappupdates"] ?? true;
+        });
+      }
+    } catch (e) {
+      debugPrint("❌ contact load error: $e");
+    }
+  }
+
+  final List<Map<String, dynamic>> steps1 = [
+    {"label": "Basic", "index": 0},
+    {"label": "Property details", "index": 1},
+    {"label": "Amenities", "index": 2},
+    {"label": "Price details", "index": 3},
+    {"label": "Photos", "index": 4},
+    {"label": "Contact", "index": 5},
+    {"label": "Verify", "index": 6},
+  ];
 
   // ── Progress Card ─────────────────────────────────────────────────────────
-  Widget _progressCard() {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: const [
-              Text(
-                "PROGRESS",
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Color(0xff3D4947),
-                  letterSpacing: 1,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              SizedBox(height: 4),
-              Row(
-                children: [
-                  Text(
-                    "84%",
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xff0f766e),
-                    ),
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    "Completed",
-                    style: TextStyle(fontSize: 13, color: Colors.black54),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          SizedBox(
-            width: 46,
-            height: 46,
-            child: Stack(
-              alignment: Alignment.center,
+  Widget _progressBar() {
+    final totalSteps = steps1.length;
+    final current = currentStep + 1;
+    final pct = currentStep == 0 ? 0.0 : currentStep / (totalSteps - 1);
+
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Color(0xffffffff),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            /// 🔹 Top Row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                CircularProgressIndicator(
-                  value: 0.84,
-                  strokeWidth: 4.5,
-                  backgroundColor: const Color(0xffe5e7eb),
-                  color: const Color(0xff0f766e),
+                /// LEFT TEXT
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      "PROGRESS",
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Color(0xff3D4947),
+                        letterSpacing: 1,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Text(
+                          "${(pct * 100).round()}%",
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xff2f4253),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          "Completed",
+                          style: TextStyle(fontSize: 14, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const Text(
-                  "6/7",
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+
+                /// RIGHT CIRCLE INDICATOR
+                SizedBox(
+                  width: 50,
+                  height: 50,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: pct,
+                        strokeWidth: 5,
+                        backgroundColor: const Color(0xffe5e7eb),
+                        color: const Color(0xff2f4253),
+                      ),
+                      Text(
+                        "$current/$totalSteps",
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -118,13 +187,13 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
           BorderSide border;
 
           if (isCurrent) {
-            bg = const Color(0xff0f766e);
+            bg = const Color(0xff2f4253);
             fg = Colors.white;
             border = BorderSide.none;
           } else if (isCompleted) {
             bg = const Color(0xffe6f4f1);
-            fg = const Color(0xff0f766e);
-            border = const BorderSide(color: Color(0xff0f766e), width: 1);
+            fg = const Color(0xff2f4253);
+            border = const BorderSide(color: Color(0xff2f4253), width: 1);
           } else {
             bg = Colors.grey.shade100;
             fg = Colors.grey.shade500;
@@ -146,7 +215,7 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
                   const Icon(
                     Icons.check_circle,
                     size: 13,
-                    color: Color(0xff0f766e),
+                    color: Color(0xff2f4253),
                   ),
                   const SizedBox(width: 4),
                 ],
@@ -174,7 +243,7 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
       style: const TextStyle(
         fontWeight: FontWeight.w600,
         fontSize: 14,
-        color: Color(0xff0f766e),
+        color: Color(0xff2f4253),
       ),
     ),
   );
@@ -196,7 +265,7 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
-      borderSide: const BorderSide(color: Color(0xff0f766e), width: 1.5),
+      borderSide: const BorderSide(color: Color(0xff2f4253), width: 1.5),
     ),
   );
 
@@ -286,15 +355,16 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
         body: jsonEncode(payload),
       );
 
-      if (res.statusCode == 200) {
-        Navigator.pushNamedAndRemoveUntil(
-          context,
-          "/PgOwnerNavigationScreen",
-          (route) => false,
-        );
-      } else {
-        throw Exception("Save failed");
-      }
+    if (res.statusCode == 200) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => const PGScheduleForm(),
+    ),
+  );
+} else {
+  throw Exception("Save failed");
+}
     } catch (e) {
       ScaffoldMessenger.of(
         context,
@@ -322,12 +392,11 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
       body: CustomScrollView(
         slivers: [
           // Progress
-          SliverToBoxAdapter(child: _progressCard()),
+          SliverToBoxAdapter(child: _progressBar()),
 
           // Step pills
-          SliverToBoxAdapter(child: _stepPills()),
-
-          SliverToBoxAdapter(child: const SizedBox(height: 20)),
+          // SliverToBoxAdapter(child: _stepPills()),
+          // SliverToBoxAdapter(child: const SizedBox(height: 20)),
 
           // ── Form ────────────────────────────────────────────────────
           SliverPadding(
@@ -400,9 +469,9 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
                           value: whatsappUpdates,
                           onChanged: (val) =>
                               setState(() => whatsappUpdates = val),
-                          activeColor: const Color(0xff0f766e),
+                          activeColor: const Color(0xff2f4253),
                           activeTrackColor: const Color(
-                            0xff0f766e,
+                            0xff2f4253,
                           ).withOpacity(0.3),
                           inactiveThumbColor: Colors.grey.shade400,
                           inactiveTrackColor: Colors.grey.shade300,
@@ -424,7 +493,7 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
               child: ElevatedButton(
                 onPressed: isLoading ? null : saveContact,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xff0f766e),
+                  backgroundColor: const Color(0xff2f4253),
                   padding: const EdgeInsets.symmetric(vertical: 15),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),

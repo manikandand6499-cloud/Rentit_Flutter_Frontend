@@ -25,6 +25,15 @@ dependencies:
   razorpay_flutter: ^1.4.1
   google_maps_flutter: ^2.17.0
   dropdown_button2: ^2.3.9
+  record: ^6.2.0
+  path_provider: ^2.1.5
+  http_parser: ^4.1.2
+  speech_to_text: ^7.3.0
+  socket_io_client: ^3.1.4
+  typed_data: ^1.4.0
+  cupertino_icons: ^1.0.9
+  app_settings: ^7.0.0
+
 
 dev_dependencies:
   flutter_test:
@@ -41,3 +50,4 @@ flutter:
     - assets/Unclick_NavBar/
     - assets/apartment/
     - assets/bhk/
+    - assets/floating_icon/

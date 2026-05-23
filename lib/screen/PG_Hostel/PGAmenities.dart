@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../pg_page/pg_post/PGPhotos.dart';
 
-const String baseUrl = "https://rentit-vp5s.onrender.com";
+const String baseUrl = "http://10.128.3.103:5000";
 const Color TEAL = Color(0xFF0D9B8A);
 
 class PGAmenities extends StatefulWidget {

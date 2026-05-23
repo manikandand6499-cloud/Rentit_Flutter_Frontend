@@ -11,7 +11,7 @@ class OfficeSpacePropertydetails extends StatefulWidget {
 
 class _OfficeSpacePropertydetailsState
     extends State<OfficeSpacePropertydetails> {
-  final String baseUrl = "https://rentit-vp5s.onrender.com";
+  final String baseUrl = "http://10.128.3.103:5000";
 
   final dio = Dio();
 

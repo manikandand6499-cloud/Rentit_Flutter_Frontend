@@ -1,16 +1,16 @@
+
+// PostpertyNavscreen.dart
 import 'dart:convert';
 
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:rentit/screen/Apartment/Apartmentpropertydetails.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
 import 'package:rentit/pg_page/pg_post/PGRoomTypeDetailsScreen.dart';
+import 'package:rentit/screen/Apartment/ApartmentPropertydetails.dart';
+import 'package:rentit/screen/Flatmate/FlatmatePropertydetails.dart';
+import 'package:rentit/screen/Commercial/CommercialPropertydetails.dart';
 import 'package:rentit/screen/OfficeSpace/OfficeSpacePropertydetails.dart';
-import 'package:rentit/screen/Apartment/ApartmentPropertydetails.dart'
-    hide PropertyDetailsScreen;
-import 'package:rentit/screen/Housing/CommercialPropertydetails.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PostPropertyScreen extends StatefulWidget {
   const PostPropertyScreen({super.key});
@@ -20,14 +20,16 @@ class PostPropertyScreen extends StatefulWidget {
 }
 
 class _PostPropertyScreenState extends State<PostPropertyScreen> {
-  final String baseUrl = "https://rentit-vp5s.onrender.com";
+  // ─── Config ──────────────────────────────────────────────────────────────────
+  final String baseUrl = "http://10.128.3.103:5000";
 
-  String mainType = "";
-  String subType = "";
+  // ─── State ───────────────────────────────────────────────────────────────────
+  String mainType = "Residential";
+  String subType = "PG/Hostel";
+  String selectedCity = "";
   bool loading = false;
 
-  String selectedCity = "";
-
+  // ─── Constants ───────────────────────────────────────────────────────────────
   final List<String> cities = [
     "Chennai",
     "Coimbatore",
@@ -45,131 +47,334 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
     {"label": "Verify", "index": 6},
   ];
 
-  final int currentStep = 0; // Step 1 of 6 → index 0
+  final int currentStep = 0;
 
+  // ─── Sub-types per main type ──────────────────────────────────────────────────
+  List<String> get subTypes {
+    if (mainType == "Residential") {
+      return ["Apartment", "PG/Hostel", "Flatmates"];
+    } else {
+      return ["Commercial"];
+    }
+  }
+
+  // ─── Lifecycle ───────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
-
     mainType = "Residential";
-    subType = "PG/Hostel"; // ✅ default selected
+    subType = "PG/Hostel";
   }
 
-  // ─── API ────────────────────────────────────────────────────────────────────
+Future<int?> createBasic(String selectedSubType) async {
 
-  Future<int?> createBasic(String selectedSubType) async {
-    if (selectedSubType.isEmpty) {
-      _showMsg("Please select property type");
+  if (selectedSubType.isEmpty) {
+    _showMsg("Please select a property type");
+    return null;
+  }
+
+  if (selectedCity.trim().isEmpty) {
+    _showMsg("Please select a city");
+    return null;
+  }
+
+  try {
+
+    setState(() => loading = true);
+
+    final prefs =
+        await SharedPreferences.getInstance();
+
+    final token =
+        prefs.getString("token");
+
+    if (token == null) {
+      _showMsg("Please login first");
       return null;
     }
-    if (selectedCity.trim().isEmpty) {
-      _showMsg("City is required");
-      return null;
-    }
 
-    try {
-      setState(() => loading = true);
+    http.Response response;
 
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString("token");
+    // ✅ COMMERCIAL
+    if (selectedSubType == "Commercial") {
 
-      if (token == null) {
-        _showMsg("User not logged in");
-        return null;
-      }
+      response = await http.post(
+        Uri.parse("$baseUrl/commercial"),
 
-      final response = await http.post(
-        Uri.parse("$baseUrl/property/basic"),
         headers: {
           "Content-Type": "application/json",
           "Authorization": "Bearer $token",
         },
+
         body: jsonEncode({
+
           "city": selectedCity.trim(),
-          "propertyType": selectedSubType,
+
+          "propertyType": "Commercial",
+
         }),
       );
 
-      print("STATUS 👉 ${response.statusCode}");
-      print("BODY 👉 ${response.body}");
+    }
 
-      final data = jsonDecode(response.body);
+    // ✅ FLATMATE
+    else if (selectedSubType == "Flatmates") {
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final int propertyId = data["id"];
-        await prefs.setInt("propertyId", propertyId);
-        await prefs.setString("selectedCity", selectedCity.trim());
-        return propertyId;
-      } else {
-        _showMsg(data["message"] ?? "Failed to create property");
-        return null;
+      response = await http.post(
+        Uri.parse("$baseUrl/flatmate"),
+
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer $token",
+        },
+
+        body: jsonEncode({
+
+          "city": selectedCity.trim(),
+
+          "propertyType": "Flatmates",
+
+        }),
+      );
+
+    }
+
+    // ✅ APARTMENT / PG
+    else {
+
+      response = await http.post(
+        Uri.parse("$baseUrl/property/basic"),
+
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": "Bearer $token",
+        },
+
+        body: jsonEncode({
+
+          "city": selectedCity.trim(),
+
+          "propertyType": selectedSubType,
+
+        }),
+      );
+    }
+
+    debugPrint(
+      "STATUS 👉 ${response.statusCode}",
+    );
+
+    debugPrint(
+      "BODY 👉 ${response.body}",
+    );
+
+    final data =
+        jsonDecode(response.body);
+
+    if (response.statusCode == 200 ||
+        response.statusCode == 201) {
+
+      int? propertyId;
+
+      // ✅ COMMERCIAL
+      if (selectedSubType == "Commercial") {
+
+        propertyId =
+            data["id"] ??
+            data["commercial"]?["id"] ??
+            data["data"]?["id"];
+
+        if (propertyId == null) {
+
+          _showMsg(
+            "Commercial ID not found",
+          );
+
+          return null;
+        }
+
+        await prefs.setInt(
+          "commercialId",
+          propertyId,
+        );
+
+        debugPrint(
+          "COMMERCIAL ID SAVED 👉 $propertyId",
+        );
       }
-    } catch (e) {
-      _showMsg("Something went wrong");
+
+      // ✅ FLATMATE
+      else if (selectedSubType == "Flatmates") {
+
+        propertyId =
+            data["id"];
+
+        if (propertyId == null) {
+
+          _showMsg(
+            "Flatmate ID not found",
+          );
+
+          return null;
+        }
+
+        await prefs.setInt(
+          "flatmateId",
+          propertyId,
+        );
+
+        debugPrint(
+          "FLATMATE ID SAVED 👉 $propertyId",
+        );
+      }
+
+      // ✅ APARTMENT / PG
+      else {
+
+        propertyId =
+            data["id"];
+
+        if (propertyId == null) {
+
+          _showMsg(
+            "Property ID not found",
+          );
+
+          return null;
+        }
+
+        await prefs.setInt(
+          "propertyId",
+          propertyId,
+        );
+
+        debugPrint(
+          "PROPERTY ID SAVED 👉 $propertyId",
+        );
+      }
+
+      return propertyId;
+
+    } else {
+
+      _showMsg(
+        data["message"] ?? "Failed",
+      );
+
       return null;
-    } finally {
-      setState(() => loading = false);
     }
+
+  } catch (e) {
+
+    debugPrint(
+      "CREATE ERROR 👉 $e",
+    );
+
+    _showMsg(
+      "Something went wrong",
+    );
+
+    return null;
+
+  } finally {
+
+    setState(() => loading = false);
+
   }
+}
+  // ─── Navigation ──────────────────────────────────────────────────────────────
 
-  // ─── Navigation ─────────────────────────────────────────────────────────────
 
-  void navigateToDetails(String type) {
-    if (type == "Apartment") {
-      Navigator.push(
+
+Future<void> navigateToDetails(String type) async {
+  final prefs = await SharedPreferences.getInstance();
+
+  switch (type) {
+    case "Apartment":
+      final apartmentId = prefs.getInt("propertyId");
+
+      if (apartmentId == null) {
+        _showMsg("Apartment ID not found");
+        return;
+      }
+
+      await Navigator.push(
         context,
-        MaterialPageRoute(builder: (_) => const PropertyDetailsScreen()),
+        MaterialPageRoute(
+          builder: (_) => ApartmentPropertyDetailsScreen(
+            apartmentId: apartmentId,
+          ),
+        ),
       );
-    } else if (type == "Housing") {
-      Navigator.push(
+      break;
+
+    case "PG/Hostel":
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PGRoomTypeDetailsScreen(
+            selectedCity: selectedCity,
+          ),
+        ),
+      );
+      break;
+
+    // ✅ FLATMATES
+    case "Flatmates":
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const FlatmatePropertyDetailsScreen(),
+        ),
+      );
+      break;
+
+    case "Commercial":
+      await Navigator.push(
         context,
         MaterialPageRoute(
           builder: (_) => const CommercialPropertyDetailsScreen(),
         ),
       );
-    } else if (type == "PG/Hostel") {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => PGRoomTypeDetailsScreen(selectedCity: selectedCity),
-        ),
-      );
-    } else if (type == "Commercial") {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => const CommercialPropertyDetailsScreen(),
-        ),
-      );
-    }
+      break;
+
+    default:
+      _showMsg("Unknown property type: $type");
   }
-
-  // ─── Helpers ────────────────────────────────────────────────────────────────
-
+}
+ 
+  // ─── Helpers ─────────────────────────────────────────────────────────────────
   void _showMsg(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(msg)));
   }
 
-  // ─── Widgets ────────────────────────────────────────────────────────────────
+  Future<void> _onContinue() async {
+    final propertyId = await createBasic(subType);
+    if (propertyId != null) {
+      navigateToDetails(subType);
+    }
+  }
 
-  /// Top header bar (matches the React white header)
-  Widget _header() {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () => Navigator.pop(context),
-            child: const Icon(Icons.arrow_back, size: 20),
-          ),
-          const SizedBox(width: 12),
-          const Text(
-            "Post property",
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal),
-          ),
-        ],
+  // ─── UI Widgets ──────────────────────────────────────────────────────────────
+
+  AppBar _appBar() {
+    return AppBar(
+      backgroundColor: Colors.white,
+      elevation: 0,
+      leading: IconButton(
+        icon: const Icon(Icons.arrow_back, size: 24, color: Colors.black),
+        onPressed: () => Navigator.pop(context),
       ),
+      title: const Text(
+        "Post property",
+        style: TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.normal,
+          color: Colors.black,
+        ),
+      ),
+      centerTitle: false,
     );
   }
 
@@ -183,74 +388,71 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Color(0xffEFF5F2),
+          color: Colors.white,
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            /// 🔹 Top Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Left – percentage text
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                /// LEFT TEXT
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const Text(
+                  "PROGRESS",
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Color(0xff3D4947),
+                    letterSpacing: 1,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Row(
                   children: [
-                    const Text(
-                      "PROGRESS",
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Color(0xff3D4947),
-                        letterSpacing: 1,
-                        fontWeight: FontWeight.w600,
+                    Text(
+                      "${(pct * 100).round()}%",
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Color(0xff2f4253),
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Text(
-                          "${(pct * 100).round()}%",
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xff0f766e),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "Completed",
-                          style: TextStyle(fontSize: 14, color: Colors.black54),
-                        ),
-                      ],
+                    const SizedBox(width: 6),
+                    const Text(
+                      "Completed",
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: Colors.black54,
+                      ),
                     ),
                   ],
                 ),
-
-                /// RIGHT CIRCLE INDICATOR
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: pct,
-                        strokeWidth: 5,
-                        backgroundColor: const Color(0xffe5e7eb),
-                        color: const Color(0xff0f766e),
-                      ),
-                      Text(
-                        "$current/$totalSteps",
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
+            ),
+
+            // Right – circular indicator
+            SizedBox(
+              width: 50,
+              height: 50,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  CircularProgressIndicator(
+                    value: pct,
+                    strokeWidth: 5,
+                    backgroundColor: const Color(0xffe5e7eb),
+                    color: const Color(0xff2f4253),
+                  ),
+                  Text(
+                    "$current/$totalSteps",
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
@@ -258,88 +460,34 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
     );
   }
 
-  /// Step pill row (scrollable)
-  Widget _stepPills() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(0, 16, 0, 0),
-      child: Row(
-        children: steps.asMap().entries.map((entry) {
-          final i = entry.key;
-          final label = entry.value["label"] as String;
-          final isCurrent = i == currentStep;
-          final isCompleted = i < currentStep;
-
-          Color bg;
-          Color fg;
-          if (isCurrent) {
-            bg = const Color(0xff0F9D8A);
-            fg = Colors.white;
-          } else if (isCompleted) {
-            bg = const Color(0xff0F9D8A);
-            fg = Colors.white;
-          } else {
-            bg = const Color(0xffBCC9C6);
-            fg = const Color(0xff555555);
-          }
-
-          return Container(
-            margin: const EdgeInsets.only(right: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(
-                width: 1.5,
-                color: isCurrent ? const Color(0xff065C54) : Colors.transparent,
-              ),
-            ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: fg,
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
   Widget _cityDropdown() {
     return DropdownButtonFormField2<String>(
-      value: selectedCity.isEmpty ? null : selectedCity, // ✅ ONLY THIS
-
+      value: selectedCity.isEmpty ? null : selectedCity,
       isExpanded: true,
-
       decoration: InputDecoration(
         labelText: "City",
-        labelStyle: const TextStyle(fontSize: 13, color: Color(0xff6B7280)),
+        labelStyle:
+            const TextStyle(fontSize: 13, color: Color(0xff6B7280)),
         filled: true,
         fillColor: const Color(0xffF9FAFB),
-
         prefixIcon: const Icon(
           Icons.location_city_outlined,
           size: 20,
           color: Color(0xff6B7280),
         ),
-
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: 14,
         ),
-
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
       ),
-
       iconStyleData: const IconStyleData(
         icon: Icon(Icons.expand_more_rounded),
         iconSize: 22,
         iconEnabledColor: Color(0xff6B7280),
       ),
-
       dropdownStyleData: DropdownStyleData(
         maxHeight: 260,
         decoration: BoxDecoration(
@@ -348,44 +496,37 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
         ),
         elevation: 8,
       ),
-
       menuItemStyleData: const MenuItemStyleData(padding: EdgeInsets.zero),
-
       selectedItemBuilder: (context) {
         return cities.map((city) {
           return Align(
             alignment: Alignment.centerLeft,
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    city,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.normal,
-                      color: Color(0xff111827),
-                    ),
-                  ),
-                ),
-              ],
+            child: Text(
+              city,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.normal,
+                color: Color(0xff111827),
+              ),
             ),
           );
         }).toList();
       },
-
-      /// ✅ ONLY THIS (OLD API)
       items: cities.map((city) {
         final isSelected = city == selectedCity;
-
         return DropdownMenuItem<String>(
           value: city,
           child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            margin:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            padding:
+                const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(10),
-              color: isSelected ? const Color(0xffEEF2FF) : Colors.transparent,
+              color: isSelected
+                  ? const Color(0xffEEF2FF)
+                  : Colors.transparent,
             ),
             child: Row(
               children: [
@@ -397,7 +538,6 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                       : const Color(0xff9CA3AF),
                 ),
                 const SizedBox(width: 10),
-
                 Expanded(
                   child: Text(
                     city,
@@ -412,7 +552,6 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
                     ),
                   ),
                 ),
-
                 if (isSelected)
                   const Icon(
                     Icons.check_rounded,
@@ -424,7 +563,6 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
           ),
         );
       }).toList(),
-
       onChanged: (value) {
         if (value == null) return;
         setState(() => selectedCity = value);
@@ -432,117 +570,207 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
     );
   }
 
-  // ─── Build ──────────────────────────────────────────────────────────────────
+  Widget _sectionLabel(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: Color(0xff374151),
+      ),
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xffffffff),
-      body: SafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ── Header ──────────────────────────────────────────────────────
-            _header(),
-
-            // ── Progress + Pills ─────────────────────────────────────────────
-            _progressBar(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16.0),
-              child: _stepPills(),
-            ),
-
-            const SizedBox(height: 20),
-
-            // ── White card body ──────────────────────────────────────────────
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // City dropdown
-                      _cityDropdown(),
-
-                      // const SizedBox(height: 24),
-
-                      // // "Property Type" label
-                      // const Text(
-                      //   "Property Type",
-                      //   style: TextStyle(
-                      //     fontSize: 15,
-                      //     fontWeight: FontWeight.w600,
-                      //   ),
-                      // ),
-
-                      // const SizedBox(height: 14),
-
-                      // Container(
-                      //   padding: const EdgeInsets.symmetric(
-                      //     horizontal: 22,
-                      //     vertical: 12,
-                      //   ),
-                      //   decoration: BoxDecoration(
-                      //     color: const Color(0xff0f766e), // active color
-                      //     borderRadius: BorderRadius.circular(8),
-                      //   ),
-                      //   child: const Text(
-                      //     "PG/Hostel",
-                      //     style: TextStyle(
-                      //       color: Colors.white,
-                      //       fontWeight: FontWeight.w500,
-                      //       fontSize: 14,
-                      //     ),
-                      //   ),
-                      // ),
-                      const SizedBox(height: 30),
-
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton(
-                          onPressed: loading
-                              ? null
-                              : () async {
-                                  final propertyId = await createBasic(
-                                    "PG/Hostel",
-                                  );
-                                  if (propertyId != null) {
-                                    navigateToDetails("PG/Hostel");
-                                  }
-                                },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xff0F9D8A),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                          child: const Text(
-                            "Continue",
-                            style: TextStyle(fontSize: 15, color: Colors.white),
-                          ),
-                        ),
-                      ),
-
-                      // Loading indicator
-                      if (loading) ...[
-                        const SizedBox(height: 24),
-                        const Center(child: CircularProgressIndicator()),
-                      ],
-                    ],
+  Widget _mainTypeSelector() {
+    return Row(
+      children: ["Residential", "Commercial"].map((type) {
+        final isSelected = mainType == type;
+        final isLast = type == "Commercial";
+        return Expanded(
+          child: GestureDetector(
+            onTap: () {
+              setState(() {
+                mainType = type;
+                // Auto-select first sub-type when switching main type
+                subType = type == "Residential"
+                    ? "Apartment"
+                    : "Commercial";
+              });
+            },
+            child: Container(
+              margin: EdgeInsets.only(right: isLast ? 0 : 10),
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? const Color(0xff2F4253)
+                    : Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: isSelected
+                      ? const Color(0xff2F4253)
+                      : const Color(0xffE5E7EB),
+                ),
+              ),
+              child: Center(
+                child: Text(
+                  type,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color:
+                        isSelected ? Colors.white : const Color(0xff374151),
+                    fontWeight: isSelected
+                        ? FontWeight.w600
+                        : FontWeight.w500,
                   ),
                 ),
               ),
             ),
+          ),
+        );
+      }).toList(),
+    );
+  }
 
-            const SizedBox(height: 20),
+  Widget _subTypeSelector() {
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: subTypes.map((type) {
+        final isSelected = subType == type;
+        return GestureDetector(
+          onTap: () => setState(() => subType = type),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 18,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: isSelected
+                  ? const Color(0xff0f766e)
+                  : Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: isSelected
+                    ? const Color(0xff0f766e)
+                    : const Color(0xffE5E7EB),
+              ),
+            ),
+            child: Text(
+              type,
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight:
+                    isSelected ? FontWeight.w600 : FontWeight.w400,
+                color: isSelected
+                    ? Colors.white
+                    : const Color(0xff374151),
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _continueButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: loading ? null : _onContinue,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xff2F4253),
+          disabledBackgroundColor: const Color(0xff2F4253).withOpacity(0.6),
+          padding: const EdgeInsets.symmetric(vertical: 15),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          elevation: 0,
+        ),
+        child: loading
+            ? const SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+            : const Text(
+                "Continue",
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white,
+                ),
+              ),
+      ),
+    );
+  }
+
+  // ─── Build ───────────────────────────────────────────────────────────────────
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xfff3f4f6),
+      appBar: _appBar(),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Progress card
+            _progressBar(),
+
+            // Scrollable form body
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // ── White card ──────────────────────────────────────────
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // City
+                          _sectionLabel("Select City"),
+                          const SizedBox(height: 10),
+                          _cityDropdown(),
+
+                          const SizedBox(height: 24),
+
+                          // Main type
+                          _sectionLabel("Property Category"),
+                          const SizedBox(height: 10),
+                          _mainTypeSelector(),
+
+                          const SizedBox(height: 24),
+
+                          // Sub type
+                          _sectionLabel("Property Type"),
+                          const SizedBox(height: 10),
+                          _subTypeSelector(),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // Continue button
+                    _continueButton(),
+
+                    const SizedBox(height: 30),
+                  ],
+                ),
+              ),
+            ),
           ],
         ),
       ),

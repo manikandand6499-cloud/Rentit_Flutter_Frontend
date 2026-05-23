@@ -1,9 +1,11 @@
+// PropertyDetails.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:rentit/main/chatscreen.dart';
+import 'package:rentit/screen/visit_scheduler_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:rentit/feature/like/provider/like_provider.dart';
@@ -11,11 +13,11 @@ import 'package:rentit/feature/like/provider/like_provider.dart';
 // ─── Theme ────────────────────────────────────────────────────────────────────
 
 class _C {
-  static const primary = Color(0xFF0A7C66);
-  static const primaryDark = Color(0xFF085F4E);
-  static const primaryLight = Color(0xFFE8F7F3);
-  static const accent = Color(0xFF00C896);
-  static const bg = Color(0xFFF4F6F9);
+  static const primary = Color(0xFF2f4253);
+  static const primaryDark = Color(0xFF2f4253);
+  static const primaryLight = Color.fromARGB(255, 217, 234, 250);
+  static const accent = Color.fromARGB(255, 82, 105, 125);
+  static const bg = Color(0xFFffffff);
   static const card = Color(0xFFFFFFFF);
   static const text1 = Color(0xFF0D1B2A);
   static const text2 = Color(0xFF4A5568);
@@ -61,7 +63,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
   late AnimationController _fadeCtrl;
   late Animation<double> _fadeAnim;
 
-  static const _base = "https://rentit-vp5s.onrender.com";
+  static const _base = "http://10.128.3.103:5000";
 
   @override
   void initState() {
@@ -118,49 +120,60 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
     }
   }
 
-  Future<void> _load() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString("token");
-      final headers = {"Authorization": "Bearer $token"};
+Future<void> _load() async {
+  if (!mounted) return;
+  setState(() {
+    _loading = true;
+    _error = null;
+  });
 
-      final res = await http.get(
-        Uri.parse("$_base/property/${widget.propertyId}"),
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString("token");
+
+    final headers = {
+      "Authorization": "Bearer $token",
+      "Content-Type": "application/json",
+    };
+
+    // Increase view count (fire-and-forget, don't block on failure)
+    try {
+      await http.post(
+        Uri.parse("$_base/property/${widget.propertyId}/view"),
         headers: headers,
       );
+    } catch (_) {}
 
-      if (!mounted) return;
+    // Fetch property
+    final response = await http.get(
+      Uri.parse("$_base/property/${widget.propertyId}"),
+      headers: headers,
+    );
 
-      if (res.statusCode == 200) {
-        final prop = jsonDecode(res.body) as Map<String, dynamic>;
-        setState(() {
-          _prop = prop;
-          _loading = false;
-        });
-        _fadeCtrl.forward();
-        _syncLike();
+    if (!mounted) return;
 
-        // Load similar and recently viewed after main data is ready
-        _loadSimilar(prop, headers);
-        _loadRecentlyViewed(headers);
-      } else {
-        setState(() {
-          _error = "Server error ${res.statusCode}";
-          _loading = false;
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
+    if (response.statusCode == 200) {
       setState(() {
-        _error = e.toString();
+        _prop = jsonDecode(response.body);
+        _loading = false;
+      });
+      _fadeCtrl.forward();   // trigger the fade-in animation
+      _syncLike();           // sync like state after data loads
+    } else {
+      setState(() {
+        _error = "Failed to load property (${response.statusCode})";
         _loading = false;
       });
     }
+  } catch (e) {
+    if (!mounted) return;
+    setState(() {
+      _error = e.toString();
+      _loading = false;
+    });
   }
+}
+
 
   Future<void> _loadSimilar(
     Map<String, dynamic> prop,
@@ -201,36 +214,36 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
     }
   }
 
-  Future<void> _loadRecentlyViewed(Map<String, String> headers) async {
-    if (!mounted) return;
-    setState(() => _recentLoading = true);
-    try {
-      final res = await http.get(
-        Uri.parse("$_base/property/recently-viewed"),
-        headers: headers,
-      );
-      if (!mounted) return;
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final List<dynamic> list = data is List
-            ? data
-            : (data['properties'] ?? data['data'] ?? []);
-        final filtered = list
-            .whereType<Map<String, dynamic>>()
-            .where(
-              (p) =>
-                  (p['id']?.toString() ?? '') != widget.propertyId.toString(),
-            )
-            .take(6)
-            .toList();
-        if (mounted) setState(() => _recentProps = filtered);
-      }
-    } catch (_) {
-      // Fail silently
-    } finally {
-      if (mounted) setState(() => _recentLoading = false);
-    }
-  }
+  // Future<void> _loadRecentlyViewed(Map<String, String> headers) async {
+  //   if (!mounted) return;
+  //   setState(() => _recentLoading = true);
+  //   try {
+  //     final res = await http.get(
+  //       Uri.parse("$_base/property/recently-viewed"),
+  //       headers: headers,
+  //     );
+  //     if (!mounted) return;
+  //     if (res.statusCode == 200) {
+  //       final data = jsonDecode(res.body);
+  //       final List<dynamic> list = data is List
+  //           ? data
+  //           : (data['properties'] ?? data['data'] ?? []);
+  //       final filtered = list
+  //           .whereType<Map<String, dynamic>>()
+  //           .where(
+  //             (p) =>
+  //                 (p['id']?.toString() ?? '') != widget.propertyId.toString(),
+  //           )
+  //           .take(6)
+  //           .toList();
+  //       if (mounted) setState(() => _recentProps = filtered);
+  //     }
+  //   } catch (_) {
+  //     // Fail silently
+  //   } finally {
+  //     if (mounted) setState(() => _recentLoading = false);
+  //   }
+  // }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -508,7 +521,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
               leading: Padding(
                 padding: const EdgeInsets.all(8),
                 child: _circleBtn(
-                  Icons.arrow_back_ios_new_rounded,
+                  Icons.arrow_back,
                   () => Navigator.pop(context),
                 ),
               ),
@@ -591,18 +604,16 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
                   _gap(),
 
                   // ── NEARBY ────────────────────────────────────────────────
-                  _buildNearbyCard(p),
-
+                  // _buildNearbyCard(p),
                   _gap(),
 
                   // ── SIMILAR PROPERTIES ────────────────────────────────────
-                  _buildSimilarSection(p),
+                  // _buildSimilarSection(p),
 
-                  _gap(),
+                  // _gap(),
 
-                  // ── RECENTLY VIEWED ───────────────────────────────────────
-                  if (_recentProps.isNotEmpty) _buildRecentSection(),
-
+                  // // ── RECENTLY VIEWED ───────────────────────────────────────
+                  // if (_recentProps.isNotEmpty) _buildRecentSection(),
                   if (_recentProps.isNotEmpty) _gap(),
 
                   const SizedBox(height: 110),
@@ -1733,519 +1744,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
     );
   }
 
-  // ── Nearby card ────────────────────────────────────────────────────────────
 
-  Widget _buildNearbyCard(Map<String, dynamic> p) {
-    final city = p['city']?.toString() ?? '';
-    final nearbyRaw = _list(p['nearbyPlaces'] ?? p['nearby']);
-
-    // If API returns nearby places, use them; otherwise show generic placeholders
-    final List<_NearbyItem> items = nearbyRaw.isNotEmpty
-        ? nearbyRaw
-              .map((n) {
-                final name = (n is Map ? n['name'] : n).toString();
-                final dist = n is Map ? (n['distance']?.toString() ?? '') : '';
-                return _NearbyItem(
-                  Icons.place_rounded,
-                  _C.primary,
-                  name,
-                  dist.isNotEmpty ? dist : "Nearby",
-                );
-              })
-              .take(5)
-              .toList()
-        : [
-            _NearbyItem(
-              Icons.restaurant_rounded,
-              _C.orange,
-              "Restaurants",
-              "Nearby",
-            ),
-            _NearbyItem(
-              Icons.directions_bus_rounded,
-              _C.blue,
-              "Bus Stand",
-              city.isNotEmpty ? city : "Nearby",
-            ),
-            _NearbyItem(
-              Icons.local_hospital_rounded,
-              _C.red,
-              "Hospital",
-              "Nearby",
-            ),
-            _NearbyItem(
-              Icons.school_rounded,
-              Colors.purple,
-              "School / College",
-              "Nearby",
-            ),
-            _NearbyItem(
-              Icons.shopping_bag_rounded,
-              _C.primary,
-              "Market",
-              "Nearby",
-            ),
-          ];
-
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle("Nearby", Icons.near_me_rounded),
-          const SizedBox(height: 10),
-          ...items.map(
-            (item) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: item.color.withOpacity(0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(item.icon, color: item.color, size: 18),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      item.label,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                        color: _C.text1,
-                      ),
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _C.bg,
-                      borderRadius: BorderRadius.circular(6),
-                      border: Border.all(color: _C.border),
-                    ),
-                    child: Text(
-                      item.sub,
-                      style: const TextStyle(fontSize: 10, color: _C.text3),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Similar properties ─────────────────────────────────────────────────────
-
-  Widget _buildSimilarSection(Map<String, dynamic> p) {
-    if (_similarLoading && _similarProps.isEmpty) {
-      return Container(
-        color: _C.card,
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _sectionTitle("Similar Properties", Icons.apartment_rounded),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 200,
-              child: ListView.builder(
-                scrollDirection: Axis.horizontal,
-                itemCount: 3,
-                itemBuilder: (_, __) => Container(
-                  width: 155,
-                  margin: const EdgeInsets.only(right: 12),
-                  decoration: BoxDecoration(
-                    color: _C.bg,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    if (_similarProps.isEmpty) return const SizedBox.shrink();
-
-    return Container(
-      color: _C.card,
-      padding: const EdgeInsets.fromLTRB(16, 16, 0, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Row(
-              children: [
-                _sectionTitle("Similar Properties", Icons.apartment_rounded),
-                const Spacer(),
-                GestureDetector(
-                  onTap: () {
-                    // TODO: Navigate to filtered list
-                  },
-                  child: const Text(
-                    "View all",
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _C.primary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 210,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              itemCount: _similarProps.length,
-              itemBuilder: (_, i) => _similarCard(_similarProps[i]),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _similarCard(Map<String, dynamic> prop) {
-    final images = _list(prop['images']);
-    final name =
-        (prop['propertyName'] ??
-                prop['propertyType2'] ??
-                prop['propertyType'] ??
-                "Property")
-            .toString();
-    final city = prop['city']?.toString() ?? "";
-    final rent = prop['rent'];
-    final id = int.tryParse(prop['id']?.toString() ?? '');
-
-    return GestureDetector(
-      onTap: id != null
-          ? () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PropertyDetailScreen(propertyId: id),
-              ),
-            )
-          : null,
-      child: Container(
-        width: 155,
-        margin: const EdgeInsets.only(right: 12),
-        decoration: BoxDecoration(
-          color: _C.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _C.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(12),
-              ),
-              child: SizedBox(
-                height: 95,
-                child: images.isNotEmpty
-                    ? Image.network(
-                        images.first.toString(),
-                        fit: BoxFit.cover,
-                        width: double.infinity,
-                        errorBuilder: (_, __, ___) => _similarPlaceholder(),
-                      )
-                    : _similarPlaceholder(),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: _C.text1,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    city,
-                    style: const TextStyle(fontSize: 10, color: _C.text3),
-                  ),
-                  if (rent != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      "${_fmt(rent)}/mo",
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        color: _C.primary,
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: () {
-                            // TODO: open WhatsApp or chat
-                          },
-                          child: Container(
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF25D366),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Center(
-                              child: Text(
-                                "Chat",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 5),
-                      Expanded(
-                        child: GestureDetector(
-                          onTap: id != null
-                              ? () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        PropertyDetailScreen(propertyId: id),
-                                  ),
-                                )
-                              : null,
-                          child: Container(
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: _C.primary,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Center(
-                              child: Text(
-                                "View",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _similarPlaceholder() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            _C.primary.withOpacity(0.3),
-            _C.primaryDark.withOpacity(0.5),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-      ),
-      child: const Center(
-        child: Icon(Icons.apartment_rounded, color: Colors.white54, size: 40),
-      ),
-    );
-  }
-
-  // ── Recently viewed ────────────────────────────────────────────────────────
-
-  Widget _buildRecentSection() {
-    return Container(
-      color: _C.card,
-      padding: const EdgeInsets.fromLTRB(16, 16, 0, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Row(
-              children: [
-                _sectionTitle("Recently Viewed", Icons.history_rounded),
-                const Spacer(),
-                GestureDetector(
-                  onTap: () {
-                    // TODO: navigate to history screen
-                  },
-                  child: const Text(
-                    "View all",
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _C.primary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 160,
-            child: ListView.builder(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              itemCount: _recentProps.length,
-              itemBuilder: (_, i) => _recentCard(_recentProps[i]),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _recentCard(Map<String, dynamic> prop) {
-    final images = _list(prop['images']);
-    final rent = prop['rent'];
-    final type = (prop['propertyType2'] ?? prop['propertyType'] ?? "Property")
-        .toString();
-    final id = int.tryParse(prop['id']?.toString() ?? '');
-
-    return GestureDetector(
-      onTap: id != null
-          ? () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (_) => PropertyDetailScreen(propertyId: id),
-              ),
-            )
-          : null,
-      child: Container(
-        width: 140,
-        margin: const EdgeInsets.only(right: 12),
-        decoration: BoxDecoration(
-          color: _C.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: _C.border),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(12),
-              ),
-              child: SizedBox(
-                height: 70,
-                width: double.infinity,
-                child: images.isNotEmpty
-                    ? Image.network(
-                        images.first.toString(),
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _recentPlaceholder(),
-                      )
-                    : _recentPlaceholder(),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    rent != null ? "${_fmt(rent)}/mo" : "—",
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      color: _C.primary,
-                    ),
-                  ),
-                  Text(
-                    type,
-                    style: const TextStyle(fontSize: 10, color: _C.text3),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 6),
-                  Container(
-                    height: 24,
-                    decoration: BoxDecoration(
-                      color: _C.primary,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Center(
-                      child: Text(
-                        "View Details",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 9,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _recentPlaceholder() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [_C.accent.withOpacity(0.3), _C.primary.withOpacity(0.5)],
-        ),
-      ),
-      child: const Center(
-        child: Icon(Icons.home_rounded, color: Colors.white54, size: 30),
-      ),
-    );
-  }
 
   // ── Bottom action bar ──────────────────────────────────────────────────────
 
@@ -2277,11 +1776,11 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
                       width: 48,
                       height: 48,
                       decoration: BoxDecoration(
-                        color: const Color(0xFF25D366),
+                        color: const Color(0xFF2f4253),
                         borderRadius: BorderRadius.circular(12),
                         boxShadow: [
                           BoxShadow(
-                            color: const Color(0xFF25D366).withOpacity(0.3),
+                            color: const Color(0xFF2f4253).withOpacity(0.3),
                             blurRadius: 8,
                             offset: const Offset(0, 3),
                           ),
@@ -2333,13 +1832,34 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
                     ),
                     elevation: 0,
                   ),
-                  onPressed: () {
-                    Navigator.pushNamed(
-                      context,
-                      "/visitScheduler",
-                      arguments: {"propertyId": p['id']},
-                    );
-                  },
+                 onPressed: () {
+  final propertyId = int.tryParse(p['id'].toString());
+
+  if (propertyId == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Invalid property ID")),
+    );
+    return;
+  }
+
+  // ✅ Pass correct property type from property details
+  final propertyType =
+      (p['propertyType']?.toString().trim().isNotEmpty ?? false)
+          ? p['propertyType'].toString()
+          : (p['propertyType2']?.toString().trim().isNotEmpty ?? false)
+              ? p['propertyType2'].toString()
+              : 'PG';
+
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (_) => VisitSchedulerScreen(
+        propertyId: propertyId,
+        propertyType: propertyType,
+      ),
+    ),
+  );
+},
                   icon: const Icon(
                     Icons.calendar_month_rounded,
                     size: 18,
@@ -2520,10 +2040,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
         backgroundColor: _C.primary,
         automaticallyImplyLeading: false,
         leading: IconButton(
-          icon: const Icon(
-            Icons.arrow_back_ios_new_rounded,
-            color: Colors.white,
-          ),
+          icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
           onPressed: () => Navigator.pop(context),
         ),
       ),

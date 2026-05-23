@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 class ApiService {
-  static const String baseUrl = "https://rentit-vp5s.onrender.com";
+  static const String baseUrl = "http://10.128.3.103:5000";
 
   static const Map<String, String> _headers = {
     "Content-Type": "application/json",
@@ -33,10 +33,7 @@ class ApiService {
     final response = await http.post(
       Uri.parse("$baseUrl/auth/verify-otp"),
       headers: _headers,
-      body: jsonEncode({
-        "mobile": mobile,
-        "otp": otp,
-      }),
+      body: jsonEncode({"mobile": mobile, "otp": otp}),
     );
 
     print("VERIFY OTP STATUS: ${response.statusCode}");

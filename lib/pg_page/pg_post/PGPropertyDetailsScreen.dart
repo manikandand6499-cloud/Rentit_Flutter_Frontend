@@ -1,4 +1,6 @@
+// PGPropertyDetailsScreen.dart
 import 'dart:convert';
+import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -15,7 +17,11 @@ class PGPropertyDetailsScreen extends StatefulWidget {
 }
 
 class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
-  final String API_BASE = "https://rentit-vp5s.onrender.com";
+  // ✅ CHANGE THIS
+final String API_BASE = "http://10.128.3.103:5000";
+
+// ❌ REMOVE THIS OLD IP
+// final String API_BASE = "http://10.119.213.103:5000";
 
   final nameController = TextEditingController();
   final noticeController = TextEditingController();
@@ -32,142 +38,100 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
     "Property details",
     "Locality details",
   ];
-  final int currentStep = 1; // Property details = step 2
+
+  final List<Map<String, dynamic>> steps1 = [
+    {"label": "Basic", "index": 0},
+    {"label": "Property details", "index": 1},
+    {"label": "Amenities", "index": 2},
+    {"label": "Price details", "index": 3},
+    {"label": "Photos", "index": 4},
+    {"label": "Contact", "index": 5},
+    {"label": "Verify", "index": 6},
+  ];
+  final int currentStep = 2; // Property details = step 2
 
   // ── Progress Card ─────────────────────────────────────────────────────────
-  Widget _progressCard() {
-    const totalSteps = 7;
-    const current = 2;
-    const pct = (current - 1) / (totalSteps - 1); // ~14% but image shows 28%
-    const displayPct = 28;
+  Widget _progressBar() {
+    final totalSteps = steps1.length;
+    final current = currentStep + 1;
+    final pct = currentStep == 0 ? 0.0 : currentStep / (totalSteps - 1);
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                "PROGRESS",
-                style: TextStyle(
-                  fontSize: 10,
-                  color: Color(0xff3D4947),
-                  letterSpacing: 1,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: const [
-                  Text(
-                    "28%",
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xff0f766e),
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Color(0xffffffff),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            /// 🔹 Top Row
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                /// LEFT TEXT
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      "PROGRESS",
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Color(0xff3D4947),
+                        letterSpacing: 1,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                  SizedBox(width: 6),
-                  Text(
-                    "Completed",
-                    style: TextStyle(fontSize: 13, color: Colors.black54),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          SizedBox(
-            width: 46,
-            height: 46,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                CircularProgressIndicator(
-                  value: 0.28,
-                  strokeWidth: 4.5,
-                  backgroundColor: const Color(0xffe5e7eb),
-                  color: const Color(0xff0f766e),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Text(
+                          "${(pct * 100).round()}%",
+                          style: const TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xff2f4253),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        const Text(
+                          "Completed",
+                          style: TextStyle(fontSize: 14, color: Colors.black54),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                const Text(
-                  "2/7",
-                  style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 
-  // ── Step Pills ────────────────────────────────────────────────────────────
-  Widget _stepPills() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Row(
-        children: steps.asMap().entries.map((entry) {
-          final i = entry.key;
-          final label = entry.value;
-          final isCurrent = i == currentStep;
-          final isCompleted = i < currentStep;
-
-          Color bg;
-          Color fg;
-          BorderSide border;
-
-          if (isCurrent) {
-            bg = const Color(0xff0f766e);
-            fg = Colors.white;
-            border = BorderSide.none;
-          } else if (isCompleted) {
-            bg = const Color(0xffe6f4f1);
-            fg = const Color(0xff0f766e);
-            border = const BorderSide(color: Color(0xff0f766e), width: 1);
-          } else {
-            bg = Colors.grey.shade100;
-            fg = Colors.grey.shade600;
-            border = BorderSide(color: Colors.grey.shade300, width: 1);
-          }
-
-          return Container(
-            margin: const EdgeInsets.only(right: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.fromBorderSide(border),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isCompleted) ...[
-                  Icon(
-                    Icons.check_circle,
-                    size: 14,
-                    color: const Color(0xff0f766e),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 12,
-                    fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
+                /// RIGHT CIRCLE INDICATOR
+                SizedBox(
+                  width: 50,
+                  height: 50,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      CircularProgressIndicator(
+                        value: pct,
+                        strokeWidth: 5,
+                        backgroundColor: const Color(0xffe5e7eb),
+                        color: const Color(0xff2f4253),
+                      ),
+                      Text(
+                        "$current/$totalSteps",
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
-          );
-        }).toList(),
+          ],
+        ),
       ),
     );
   }
@@ -181,7 +145,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
         style: const TextStyle(
           fontWeight: FontWeight.w600,
           fontSize: 14,
-          color: Color(0xff0f766e),
+          color: Color(0xff2f4253),
         ),
       ),
     );
@@ -220,7 +184,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: Color(0xff0f766e), width: 1.5),
+          borderSide: const BorderSide(color: Color(0xff2f4253), width: 1.5),
         ),
       ),
     );
@@ -242,11 +206,11 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
               borderRadius: BorderRadius.circular(4),
               border: Border.all(
                 color: isSelected
-                    ? const Color(0xff0f766e)
+                    ? const Color(0xff2f4253)
                     : Colors.grey.shade400,
                 width: 1.5,
               ),
-              color: isSelected ? const Color(0xff0f766e) : Colors.white,
+              color: isSelected ? const Color(0xff2f4253) : Colors.white,
             ),
             child: isSelected
                 ? const Icon(Icons.check, size: 13, color: Colors.white)
@@ -257,7 +221,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
             label,
             style: TextStyle(
               fontSize: 14,
-              color: isSelected ? const Color(0xff0f766e) : Colors.black87,
+              color: isSelected ? const Color(0xff2f4253) : Colors.black87,
               fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
             ),
           ),
@@ -268,66 +232,122 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
 
   // ── Preferred Guests Dropdown ─────────────────────────────────────────────
   Widget _guestsDropdown() {
-    final items = ["Immediately", "Later"];
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade300),
+    final items = ["Students", "Working Professionals", "Anyone"];
+
+    return DropdownButtonFormField2<String>(
+      value: preferredGuest == null || preferredGuest!.isEmpty
+          ? null
+          : preferredGuest,
+
+      isExpanded: true,
+
+      decoration: InputDecoration(
+        labelText: "Preferred Guests",
+        labelStyle: const TextStyle(fontSize: 13, color: Color(0xff6B7280)),
+        filled: true,
+        fillColor: const Color(0xffF9FAFB),
+
+        prefixIcon: const Icon(
+          Icons.people_outline,
+          size: 20,
+          color: Color(0xff6B7280),
+        ),
+
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       ),
-      child: DropdownButtonFormField<String>(
-        value: preferredGuest,
-        decoration: InputDecoration(
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 14,
-            vertical: 4,
-          ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
+
+      iconStyleData: const IconStyleData(
+        icon: Icon(Icons.expand_more_rounded),
+        iconSize: 22,
+        iconEnabledColor: Color(0xff6B7280),
+      ),
+
+      dropdownStyleData: DropdownStyleData(
+        maxHeight: 220,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(16),
+          color: Colors.white,
         ),
-        hint: Text(
-          "Immediately",
-          style: TextStyle(color: Colors.grey.shade500, fontSize: 14),
-        ),
-        icon: const Icon(
-          Icons.keyboard_arrow_up_rounded,
-          color: Colors.black54,
-        ),
-        isExpanded: true,
-        items: items
-            .map(
-              (e) => DropdownMenuItem(
-                value: e,
-                child: Text(
-                  e,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: preferredGuest == e
-                        ? const Color(0xff0f766e)
-                        : Colors.black87,
-                    fontWeight: preferredGuest == e
-                        ? FontWeight.w500
-                        : FontWeight.normal,
+        elevation: 8,
+      ),
+
+      menuItemStyleData: const MenuItemStyleData(padding: EdgeInsets.zero),
+
+      selectedItemBuilder: (context) {
+        return items.map((item) {
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              item,
+              style: const TextStyle(
+                fontSize: 15,
+                color: Color(0xff111827),
+                fontWeight: FontWeight.normal,
+              ),
+            ),
+          );
+        }).toList();
+      },
+
+      items: items.map((item) {
+        final isSelected = item == preferredGuest;
+
+        return DropdownMenuItem<String>(
+          value: item,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              color: isSelected ? const Color(0xffEEF2FF) : Colors.transparent,
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.person_outline,
+                  size: 18,
+                  color: isSelected
+                      ? const Color(0xff6366F1)
+                      : const Color(0xff9CA3AF),
+                ),
+                const SizedBox(width: 10),
+
+                Expanded(
+                  child: Text(
+                    item,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: isSelected
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: isSelected
+                          ? const Color(0xff111827)
+                          : const Color(0xff2f4253),
+                    ),
                   ),
                 ),
-              ),
-            )
-            .toList(),
-        selectedItemBuilder: (context) => items
-            .map(
-              (e) => Text(
-                e,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xff0f766e),
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            )
-            .toList(),
-        onChanged: (v) => setState(() => preferredGuest = v),
-      ),
+
+                if (isSelected)
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 18,
+                    color: Color(0xff6366F1),
+                  ),
+              ],
+            ),
+          ),
+        );
+      }).toList(),
+
+      onChanged: (value) {
+        if (value == null) return;
+        setState(() => preferredGuest = value);
+      },
     );
   }
 
@@ -348,7 +368,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
           initialDate: DateTime.now(),
           builder: (context, child) => Theme(
             data: Theme.of(context).copyWith(
-              colorScheme: const ColorScheme.light(primary: Color(0xff0f766e)),
+              colorScheme: const ColorScheme.light(primary: Color(0xff2f4253)),
             ),
             child: child!,
           ),
@@ -432,100 +452,201 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
 
   // ── Gate Closing Time Field ───────────────────────────────────────────────
   Widget _gateTimePicker() {
-    final display = gateClosingTime != null
-        ? gateClosingTime!.format(context)
-        : "HH / MM / SS";
+    final hasValue = gateClosingTime != null;
+
+    final display = hasValue
+        ? gateClosingTime!.format(context) // e.g. 10:30 PM
+        : "Select closing time";
 
     return GestureDetector(
       onTap: () async {
         final time = await showTimePicker(
           context: context,
-          initialTime: TimeOfDay.now(),
+          initialTime: gateClosingTime ?? TimeOfDay(hour: 22, minute: 0),
           builder: (context, child) => Theme(
             data: Theme.of(context).copyWith(
-              colorScheme: const ColorScheme.light(primary: Color(0xff0f766e)),
+              colorScheme: const ColorScheme.light(
+                primary: Color(0xff2f4253), // your app color
+              ),
             ),
             child: child!,
           ),
         );
-        if (time != null) setState(() => gateClosingTime = time);
+
+        if (time != null) {
+          setState(() => gateClosingTime = time);
+        }
       },
+
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+
         decoration: BoxDecoration(
-          color: gateClosingTime != null
-              ? const Color(0xff0f766e)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          color: const Color(0xffF9FAFB), // same as dropdown
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: gateClosingTime != null
-                ? const Color(0xff0f766e)
-                : Colors.grey.shade300,
+            color: hasValue
+                ? const Color(0xff2f4253) // highlight when selected
+                : const Color(0xffE5E7EB),
           ),
         ),
+
         child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              display,
-              style: TextStyle(
-                fontSize: 14,
-                color: gateClosingTime != null
-                    ? Colors.white
-                    : Colors.grey.shade400,
+            const Icon(
+              Icons.access_time_rounded,
+              size: 20,
+              color: Color(0xff6B7280),
+            ),
+            const SizedBox(width: 10),
+
+            Expanded(
+              child: Text(
+                display,
+                style: TextStyle(
+                  fontSize: 14,
+                  color: hasValue
+                      ? const Color(0xff111827)
+                      : const Color(0xff9CA3AF),
+                  fontWeight: hasValue ? FontWeight.w500 : FontWeight.normal,
+                ),
               ),
             ),
-            Icon(
-              Icons.access_time_rounded,
-              size: 18,
-              color: gateClosingTime != null
-                  ? Colors.white
-                  : Colors.grey.shade500,
-            ),
+
+            const Icon(Icons.expand_more_rounded, color: Color(0xff6B7280)),
           ],
         ),
       ),
     );
   }
 
-  // ── API Call ──────────────────────────────────────────────────────────────
-  Future<void> handleNext() async {
-    setState(() => loading = true);
+  @override
+  void initState() {
+    super.initState();
+    loadExistingData();
+  }
 
+  Future<void> loadExistingData() async {
     final prefs = await SharedPreferences.getInstance();
     final propertyId = prefs.getInt("propertyId");
     final token = prefs.getString("token");
 
-    if (propertyId == null) return;
+    if (propertyId == null || token == null) return;
+
+    try {
+      final res = await http.get(
+        Uri.parse("$API_BASE/property/$propertyId"),
+        headers: {"Authorization": "Bearer $token"},
+      );
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+
+        setState(() {
+          // ✅ TEXT FIELDS
+          nameController.text = data["propertyName"] ?? "";
+          landmarkController.text = data["landmark"] ?? "";
+          noticeController.text = data["noticePeriod"]?.toString() ?? "";
+
+          // ✅ DROPDOWNS
+          if (data["preferredTenant"] != null &&
+              data["preferredTenant"].isNotEmpty) {
+            preferredTenant = data["preferredTenant"][0];
+          }
+
+          if (data["preferredGuests"] != null &&
+              data["preferredGuests"].isNotEmpty) {
+            preferredGuest = data["preferredGuests"][0];
+          }
+
+          // ✅ DATE
+          if (data["availableFrom"] != null) {
+            availableFrom = DateTime.parse(data["availableFrom"]);
+          }
+
+          // ✅ TIME
+          if (data["gateClosingTime"] != null) {
+            try {
+              final raw = data["gateClosingTime"];
+
+              if (raw.contains("T")) {
+                // ✅ ISO format (2024-...T22:30:00)
+                final dt = DateTime.parse(raw);
+                gateClosingTime = TimeOfDay(hour: dt.hour, minute: dt.minute);
+              } else {
+                // ✅ Normal format (22:30)
+                final parts = raw.split(":");
+                gateClosingTime = TimeOfDay(
+                  hour: int.parse(parts[0]),
+                  minute: int.parse(parts[1]),
+                );
+              }
+            } catch (e) {
+              debugPrint("❌ gate time parse error: $e");
+            }
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint("❌ property load error: $e");
+    }
+  }
+
+  // ── API Call ──────────────────────────────────────────────────────────────
+Future<void> handleNext() async {
+  final prefs = await SharedPreferences.getInstance();
+  final propertyId = prefs.getInt("propertyId");
+  final token = prefs.getString("token");
+
+  // ✅ Validate before setting loading
+  if (propertyId == null) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Property ID missing")),
+    );
+    return;
+  }
+
+  if (token == null || token.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("Token missing")),
+    );
+    return;
+  }
+
+  try {
+    setState(() => loading = true);
 
     final payload = {
       "propertyName": nameController.text.trim().isNotEmpty
           ? nameController.text.trim()
           : null,
 
-      "preferredTenant": preferredTenant != null ? [preferredTenant] : null,
-      "preferredGuests": preferredGuest != null ? [preferredGuest] : null,
+      "preferredTenant": preferredTenant != null
+          ? [preferredTenant]
+          : null,
+
+      "preferredGuests": preferredGuest != null
+          ? [preferredGuest]
+          : null,
 
       "landmark": landmarkController.text.trim().isNotEmpty
           ? landmarkController.text.trim()
           : null,
 
-      "roomType": [
-        {
-          "sharing": "2 Sharing",
-          "amenities": ["WiFi", "Fan"],
-        },
-      ],
-
       "availableFrom": availableFrom?.toIso8601String(),
-      "noticePeriod": int.tryParse(noticeController.text),
+
+      "noticePeriod": int.tryParse(
+        noticeController.text.trim(),
+      ),
 
       "gateClosingTime": gateClosingTime != null
-          ? "${gateClosingTime!.hour.toString().padLeft(2, '0')}:${gateClosingTime!.minute.toString().padLeft(2, '0')}"
+          ? "${gateClosingTime!.hour.toString().padLeft(2, '0')}:"
+            "${gateClosingTime!.minute.toString().padLeft(2, '0')}"
           : null,
-
-      "currentStep": 2,
     };
+
+    debugPrint("📤 PUT /property/$propertyId/details");
+    debugPrint("📤 Payload: ${jsonEncode(payload)}");
 
     final res = await http.put(
       Uri.parse("$API_BASE/property/$propertyId/details"),
@@ -536,28 +657,39 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
       body: jsonEncode(payload),
     );
 
-    setState(() => loading = false);
+    debugPrint("✅ Status: ${res.statusCode}");
+    debugPrint("✅ Body: ${res.body}");
+
+    if (!mounted) return;
 
     if (res.statusCode == 200) {
-      print("✅ SAVED SUCCESS");
-
-      // 🔥🔥 ADD THIS (MAIN FIX)
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) =>
-              PGLocationDetailsScreen(selectedCity: widget.selectedCity),
+          builder: (_) => PGLocationDetailsScreen(
+            selectedCity: widget.selectedCity,
+          ),
         ),
       );
     } else {
-      print("❌ ERROR: ${res.body}");
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Save failed: ${res.statusCode}")),
+      );
+    }
+  } catch (e) {
+    debugPrint("❌ handleNext error: $e");
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Failed to save. Try again")));
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Error: $e")),
+      );
+    }
+  } finally {
+    if (mounted) {
+      setState(() => loading = false);
     }
   }
-
+}
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -576,12 +708,11 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
       body: CustomScrollView(
         slivers: [
           // Progress card
-          SliverToBoxAdapter(child: _progressCard()),
+          SliverToBoxAdapter(child: _progressBar()),
 
           // Step pills
-          SliverToBoxAdapter(child: _stepPills()),
-
-          SliverToBoxAdapter(child: const SizedBox(height: 20)),
+          // SliverToBoxAdapter(child: _stepPills()),
+          // SliverToBoxAdapter(child: const SizedBox(height: 20)),
 
           // ── Form fields ─────────────────────────────────────────────────
           SliverPadding(
@@ -645,7 +776,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
               child: ElevatedButton(
                 onPressed: loading ? null : handleNext,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xff0f766e),
+                  backgroundColor: const Color(0xff2f4253),
                   padding: const EdgeInsets.symmetric(vertical: 15),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),

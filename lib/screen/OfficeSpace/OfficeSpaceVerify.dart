@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:rentit/main/DashboardScreen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:rentit/screen/DashboardScreen.dart';
 
 class OfficeSpaceVerify extends StatelessWidget {
   const OfficeSpaceVerify({super.key});
@@ -37,7 +37,7 @@ class OfficeSpaceVerify extends StatelessWidget {
       return;
     }
 
-    String link = "https://rentit-vp5s.onrender.com/property/$propertyId";
+    String link = "http://10.128.3.103:5000/property/$propertyId";
 
     await Clipboard.setData(ClipboardData(text: link));
 
@@ -64,7 +64,7 @@ class OfficeSpaceVerify extends StatelessWidget {
       return;
     }
 
-    String link = "https://rentit-vp5s.onrender.com/property/$propertyId";
+    String link = "http://10.128.3.103:5000/property/$propertyId";
 
     await Clipboard.setData(ClipboardData(text: link));
 

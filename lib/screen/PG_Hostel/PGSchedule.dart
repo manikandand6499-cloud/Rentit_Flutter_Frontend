@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:rentit/screen/DashboardScreen.dart';
+import 'package:rentit/main/DashboardScreen.dart';
 
 class PGScheduleForm extends StatefulWidget {
   const PGScheduleForm({super.key});
@@ -19,7 +19,7 @@ class _PGScheduleFormState extends State<PGScheduleForm> {
 
   final Color primary = const Color(0xFF00897B);
 
-  String apiBase = "https://rentit-vp5s.onrender.com";
+  String apiBase = "http://10.128.3.103:5000";
 
   List<String> timeOptions = [];
 
@@ -27,6 +27,7 @@ class _PGScheduleFormState extends State<PGScheduleForm> {
   void initState() {
     super.initState();
     timeOptions = generateTimeOptions();
+    loadExistingData();
   }
 
   // Generate Time Slots
@@ -71,6 +72,98 @@ class _PGScheduleFormState extends State<PGScheduleForm> {
         .toList();
   }
 
+String convertTo12(String time24) {
+  if (time24.isEmpty) return "";
+
+  try {
+    final parts = time24.split(":");
+    int hour = int.parse(parts[0]);
+    final minute = parts[1].substring(0, 2);
+
+    final suffix = hour >= 12 ? "PM" : "AM";
+    final formattedHour = hour % 12 == 0 ? 12 : hour % 12;
+
+    return "${formattedHour.toString().padLeft(2, '0')}:$minute $suffix";
+  } catch (e) {
+    return "";
+  }
+}
+
+
+Future<void> loadExistingData() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final propertyId = prefs.getInt("propertyId");
+    final token = prefs.getString("token");
+
+    print("📌 PROPERTY ID: $propertyId");
+
+    if (propertyId == null || token == null || token.isEmpty) return;
+
+    final res = await http.get(
+      Uri.parse("$apiBase/property/$propertyId"),
+      headers: {
+        "Authorization": "Bearer $token",
+        "Content-Type": "application/json",
+      },
+    );
+
+    print("📌 STATUS CODE: ${res.statusCode}");
+    print("📌 RESPONSE BODY: ${res.body}");
+
+    if (res.statusCode == 200) {
+      final data = jsonDecode(res.body);
+
+      if (!mounted) return;
+
+      setState(() {
+        // ✅ Availability
+        final availabilityData = data["availabilityDay"];
+
+        if (availabilityData is List && availabilityData.isNotEmpty) {
+          availability = availabilityData.first.toString();
+        } else if (availabilityData is String &&
+            availabilityData.isNotEmpty) {
+          availability = availabilityData;
+        } else {
+          availability = "";
+        }
+
+        // ✅ All Day
+        allDay = data["availableAllDay"] ?? false;
+
+        // ✅ Start Time
+        if (data["startTime"] != null &&
+            data["startTime"].toString().isNotEmpty) {
+          startTime = convertTo12(data["startTime"].toString());
+        } else {
+          startTime = "";
+        }
+
+        // ✅ End Time
+        if (data["endTime"] != null &&
+            data["endTime"].toString().isNotEmpty) {
+          endTime = convertTo12(data["endTime"].toString());
+        } else {
+          endTime = "";
+        }
+
+        // ✅ If all day checked, clear times
+        if (allDay) {
+          startTime = "";
+          endTime = "";  
+        }
+      });
+
+      print("✅ Availability Loaded: $availability");
+      print("✅ All Day Loaded: $allDay");
+      print("✅ Start Time Loaded: $startTime");
+      print("✅ End Time Loaded: $endTime");
+    }
+  } catch (e) {
+    print("❌ LOAD EXISTING DATA ERROR: $e");
+  }
+}
   // Save API
   Future<void> saveSchedule() async {
     if (!allDay) {
