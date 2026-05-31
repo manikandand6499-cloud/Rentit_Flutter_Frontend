@@ -17,7 +17,7 @@ import 'package:rentit/feature/like/provider/like_provider.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 //  CONSTANTS
 // ─────────────────────────────────────────────────────────────────────────────
-const String _kBaseUrl      = 'http://10.128.3.103:5000';
+const String _kBaseUrl      = "https://rentit-18-05.onrender.com";
 const int    _kItemsPerPage = 8;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -251,6 +251,8 @@ List<dynamic> applyAllFilters(
     }).toList();
   }
 
+
+
   // Parking
   if (f.parking.isNotEmpty) {
     list = list.where((p) {
@@ -269,6 +271,7 @@ List<dynamic> applyAllFilters(
     list = list.where((p) {
       final rentRaw = (p as Map)['expectedRent'];
       if (rentRaw == null) return true;
+      
       final rent = double.tryParse(rentRaw.toString()) ?? 0;
       if (rent <= 0) return true;
       final minOk = f.rentMin <= 0 || rent >= f.rentMin;
@@ -645,138 +648,614 @@ class _ApartmentPropertiesScreenState
     );
   }
 
-  // ─────────────────────────────────────────────────────────────────────────
-  //  Sort bottom sheet
-  // ─────────────────────────────────────────────────────────────────────────
-  void _openSortSheet() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) {
-        const opts = {
-          'newest'    : 'Newest First',
-          'oldest'    : 'Oldest First',
-          'price-low' : 'Price: Low → High',
-          'price-high': 'Price: High → Low',
-        };
-        return StatefulBuilder(
-          builder: (ctx, setSheet) => Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-            child: Column(
-              mainAxisSize:       MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Sort By',
-                    style: TextStyle(
-                        fontSize:   16,
-                        fontWeight: FontWeight.w700,
-                        color:      kText)),
-                const SizedBox(height: 12),
-                ...opts.entries.map((e) => RadioListTile<String>(
-                      value:          e.key,
-                      groupValue:     _sortBy,
-                      activeColor:    kDark,
-                      dense:          true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(e.value,
-                          style: TextStyle(
-                            fontSize:   14,
-                            fontWeight: _sortBy == e.key
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: kText,
-                          )),
-                      onChanged: (v) {
-                        setState(() {
-                          _sortBy = v!;
-                          _page   = 1;
-                        });
-                        Navigator.pop(context);
-                      },
-                    )),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+ void _openSortSheet() {
+  const Color kNavy = Color(0xFF1A2B47);
 
+  const options = {
+    'relevance': 'Relevance',
+    'price-low': 'Price: Low to High',
+    'price-high': 'Price: High to Low',
+    'newest': 'Newest First',
+    'area': 'Area: Largest First',
+  };
+
+  String selectedSort = _sortBy;
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) {
+      return StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(34),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+
+                    // Handle
+                    Center(
+                      child: Container(
+                        width: 54,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD8D6D2),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Header
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Sort Properties',
+                                style: TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: kNavy,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Choose how listings should appear',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xFF8A93A5),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        InkWell(
+                          onTap: () => Navigator.pop(context),
+                          borderRadius: BorderRadius.circular(30),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF3F2F0),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close,
+                              size: 24,
+                              color: kNavy,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    ...options.entries.map((e) {
+                      final selected = selectedSort == e.key;
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () {
+                            setSheetState(() {
+                              selectedSort = e.key;
+                            });
+                          },
+                          child: Container(
+                            height: 57, // Required Height
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? Colors.white
+                                  : const Color(0xFFF5F4F2),
+                              borderRadius:
+                                  BorderRadius.circular(18),
+                              border: selected
+                                  ? Border.all(
+                                      color: kNavy,
+                                      width: 1.8,
+                                    )
+                                  : null,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    e.value,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: kNavy,
+                                    ),
+                                  ),
+                                ),
+
+                                selected
+                                    ? Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration:
+                                            const BoxDecoration(
+                                          color: kNavy,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.check,
+                                          color: Colors.white,
+                                          size: 18,
+                                        ),
+                                      )
+                                    : Container(
+                                        width: 30,
+                                        height: 30,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color:
+                                                Color(0xFFC9CED7),
+                                            width: 2,
+                                          ),
+                                        ),
+                                      ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+
+                    const SizedBox(height: 18),
+
+                    SizedBox(
+                      width: double.infinity,
+                      height: 58,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          setState(() {
+                            _sortBy = selectedSort;
+                            _page = 1;
+                          });
+
+                          Navigator.pop(context);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: kNavy,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(30),
+                          ),
+                        ),
+                        child: const Text(
+                          'Apply Sort',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
   // ─────────────────────────────────────────────────────────────────────────
   //  Quick-filter dropdown sheets
   // ─────────────────────────────────────────────────────────────────────────
-  void _openTenantSheet() => _showPickerSheet(
-        title: 'Preferred Tenant',
-        opts:  ['Any', 'Family', 'Company', 'Male', 'Female'],
-        onPick: (v) => setState(() {
-          _quickTenant = v == 'Any' ? '' : v;
-          _page        = 1;
-        }),
-      );
+void _openTenantSheet() => _showPickerSheet(
+      title: 'Preferred Tenant',
+      opts: ['Any', 'Family', 'Company', 'Male', 'Female'],
+      selectedValue:
+          _quickTenant.isEmpty ? 'Any' : _quickTenant,
+      onPick: (v) => setState(() {
+        _quickTenant = v == 'Any' ? '' : v;
+        _page = 1;
+      }),
+    );
 
-  void _openBhkSheet() => _showPickerSheet(
-        title: 'BHK Type',
-        opts:  ['Any', '1 RK', '1 BHK', '2 BHK', '3 BHK', '4 BHK', '4+ BHK'],
-        onPick: (v) => setState(() {
-          _quickBhk = v == 'Any' ? '' : v;
-          _page     = 1;
-        }),
-      );
+void _openBhkSheet() => _showPickerSheet(
+      title: 'BHK Type',
+      opts: ['Any', '1 RK', '1 BHK', '2 BHK', '3 BHK', '4 BHK', '4+ BHK'],
+      selectedValue:
+          _quickBhk.isEmpty ? 'Any' : _quickBhk,
+      onPick: (v) => setState(() {
+        _quickBhk = v == 'Any' ? '' : v;
+        _page = 1;
+      }),
+    );
 
-  void _openPriceSheet() => _showPickerSheet(
-        title: 'Max Rent',
-        opts:  ['Any', '₹5,000', '₹10,000', '₹15,000', '₹20,000', '₹30,000', '₹50,000+'],
-        onPick: (v) {
-          const map = {
-            '₹5,000'  : 5000.0,
-            '₹10,000' : 10000.0,
-            '₹15,000' : 15000.0,
-            '₹20,000' : 20000.0,
-            '₹30,000' : 30000.0,
-            '₹50,000+': 50000.0,
-          };
-          setState(() {
-            _quickPriceMax = map[v] ?? 0;
-            _page          = 1;
-          });
+void _openPriceSheet() {
+  String selected = _quickPriceMax == 0
+      ? 'Any price'
+      : _quickPriceMax == 10000
+          ? 'Under ₹10,000'
+          : _quickPriceMax == 20000
+              ? '₹10k – ₹20k'
+              : _quickPriceMax == 40000
+                  ? '₹20k – ₹40k'
+                  : 'Above ₹40k';
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (context) {
+      return StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Container(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(32),
+              ),
+            ),
+            child: SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: Color(0xFFD9D9D9),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Price Range',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: kDark,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFF5F5F5),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.close),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  ...[
+                    'Any price',
+                    'Under ₹10,000',
+                    '₹10k – ₹20k',
+                    '₹20k – ₹40k',
+                    'Above ₹40k',
+                  ].map(
+                    (option) => _priceOption(
+                      title: option,
+                      selected: selected == option,
+                      onTap: () {
+                        setSheetState(() {
+                          selected = option;
+                        });
+                      },
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 57,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        setState(() {
+                          switch (selected) {
+                            case 'Under ₹10,000':
+                              _quickPriceMax = 10000;
+                              break;
+
+                            case '₹10k – ₹20k':
+                              _quickPriceMax = 20000;
+                              break;
+
+                            case '₹20k – ₹40k':
+                              _quickPriceMax = 40000;
+                              break;
+
+                            case 'Above ₹40k':
+                              _quickPriceMax = 50000;
+                              break;
+
+                            default:
+                              _quickPriceMax = 0;
+                          }
+
+                          _page = 1;
+                        });
+
+                        Navigator.pop(context);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kDark,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(32),
+                        ),
+                      ),
+                      child: const Text(
+                        'Apply',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
         },
       );
+    },
+  );
+}
 
-  void _showPickerSheet({
-    required String                title,
-    required List<String>          opts,
-    required void Function(String) onPick,
-  }) =>
-      showModalBottomSheet(
-        context: context,
-        shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-        builder: (_) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            mainAxisSize:       MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title,
-                  style: const TextStyle(
-                      fontSize:   16,
-                      fontWeight: FontWeight.w700,
-                      color:      kText)),
-              const SizedBox(height: 8),
-              ...opts.map((o) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(o,
-                        style: const TextStyle(fontSize: 14, color: kText)),
-                    onTap: () {
-                      onPick(o);
-                      Navigator.pop(context);
-                    },
-                  )),
-            ],
-          ),
-        ),
+
+void _showPickerSheet({
+  required String title,
+  required List<String> opts,
+  String selectedValue = '',
+  required void Function(String) onPick,
+}) {
+  const Color kNavy = Color(0xFF1A2B47);
+
+  String current = selectedValue;
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) {
+      return StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(34),
+              ),
+            ),
+            child: SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    // Drag Handle
+                    Center(
+                      child: Container(
+                        width: 54,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD8D6D2),
+                          borderRadius: BorderRadius.circular(99),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Header
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment:
+                                CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: kNavy,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              const Text(
+                                'Choose your preferred option',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: Color(0xFF8A93A5),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+
+                        InkWell(
+                          onTap: () => Navigator.pop(context),
+                          borderRadius: BorderRadius.circular(30),
+                          child: Container(
+                            width: 48,
+                            height: 48,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF3F2F0),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close,
+                              size: 24,
+                              color: kNavy,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // Options
+                    ...opts.map((option) {
+                      final selected = current == option;
+
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () {
+                            setSheetState(() {
+                              current = option;
+                            });
+                          },
+                          child: Container(
+                            height: 57,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 18,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? Colors.white
+                                  : const Color(0xFFF5F4F2),
+                              borderRadius:
+                                  BorderRadius.circular(18),
+                              border: selected
+                                  ? Border.all(
+                                      color: kNavy,
+                                      width: 1.6,
+                                    )
+                                  : null,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    option,
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: kNavy,
+                                    ),
+                                  ),
+                                ),
+
+                                selected
+                                    ? Container(
+                                        width: 34,
+                                        height: 34,
+                                        decoration:
+                                            const BoxDecoration(
+                                          color: kNavy,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.check,
+                                          size: 18,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : Container(
+                                        width: 30,
+                                        height: 30,
+                                        decoration: BoxDecoration(
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color:
+                                                const Color(0xFFC8CDD6),
+                                            width: 2,
+                                          ),
+                                        ),
+                                      ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
+
+                    const SizedBox(height: 18),
+
+                    // Apply Button
+                    SizedBox(
+                      width: double.infinity,
+                      height: 58,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          onPick(current);
+                          Navigator.pop(context);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: kNavy,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(30),
+                          ),
+                        ),
+                        child: const Text(
+                          'Apply',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
       );
+    },
+  );
+}
 
   // ═════════════════════════════════════════════════════════════════════════
   //  BUILD
@@ -842,6 +1321,7 @@ class _ApartmentPropertiesScreenState
         ),
       );
 
+
   // ─────────────────────────────────────────────────────────────────────────
   //  FILTER PILL BAR
   // ─────────────────────────────────────────────────────────────────────────
@@ -880,6 +1360,75 @@ class _ApartmentPropertiesScreenState
           ),
         ),
       );
+
+
+Widget _priceOption({
+  required String title,
+  required bool selected,
+  required VoidCallback onTap,
+}) {
+  return InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(20),
+    child: Container(
+      height: 57,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: selected
+              ? const Color(0xFF1A2B40)
+              : const Color(0xFFE5E7EB),
+          width: selected ? 1.5 : 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight:
+                    selected ? FontWeight.w600 : FontWeight.w500,
+                color: const Color(0xFF1A2B40),
+                letterSpacing: -0.2,
+              ),
+            ),
+          ),
+
+          // Right Circle
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: 32,
+            height: 32,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: selected
+                  ? const Color(0xFF1A2B40)
+                  : Colors.white,
+              border: Border.all(
+                color: selected
+                    ? const Color(0xFF1A2B40)
+                    : const Color(0xFFD6D6D6),
+                width: 1.4,
+              ),
+            ),
+            child: selected
+                ? const Icon(
+                    Icons.check,
+                    size: 16,
+                    color: Colors.white,
+                  )
+                : null,
+          ),
+        ],
+      ),
+    ),
+  );
+}
 
   Widget _filterIconPill() => GestureDetector(
         onTap: _openFilters,

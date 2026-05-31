@@ -16,7 +16,7 @@ import 'Flatmate_filter_screen.dart';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const String _kBaseUrl    = 'http://10.128.3.103:5000';
+const String _kBaseUrl    = "https://rentit-18-05.onrender.com";
 const int    _kItemsPerPage = 8;
 
 // ─── Palette ──────────────────────────────────────────────────────────────────
@@ -498,71 +498,203 @@ class _FlatmateViewDetailsScreenState
       ),
     );
   }
+void _openSortSheet() {
+  String selected = _sortBy;
 
-  void _openSortSheet() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) {
-        const opts = {
-          'newest'    : 'Newest First',
-          'oldest'    : 'Oldest First',
-          'price-low' : 'Price: Low → High',
-          'price-high': 'Price: High → Low',
-        };
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Sort By',
-                style: TextStyle(
-                  fontSize: 16, fontWeight: FontWeight.w700, color: kText,
-                ),
+  const opts = {
+    'relevance': 'Relevance',
+    'price-low': 'Price: Low to High',
+    'price-high': 'Price: High to Low',
+    'newest': 'Newest First',
+    'area-large': 'Area: Largest First',
+  };
+
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) {
+      return StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Container(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(32),
               ),
-              const SizedBox(height: 12),
-              ...opts.entries.map(
-                (e) => ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Radio<String>(
-                    value: e.key,
-                    groupValue: _sortBy,
-                    activeColor: kDark,
-                    onChanged: (v) {
-                      setState(() {
-                        _sortBy = v!;
-                        _page   = 1;
-                      });
-                      Navigator.pop(context);
-                    },
-                  ),
-                  title: Text(
-                    e.value,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight:
-                          _sortBy == e.key ? FontWeight.w700 : FontWeight.w500,
-                      color: kText,
+            ),
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 52,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD9D9D9),
+                      borderRadius: BorderRadius.circular(20),
                     ),
                   ),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
 
+                  const SizedBox(height: 24),
+
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Sort Properties',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: kDark,
+                              ),
+                            ),
+                            SizedBox(height: 2),
+                            Text(
+                              'Choose how listings should appear',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFF8A94A6),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFF5F5F5),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.close),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  ...opts.entries.map(
+                    (e) => InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+                        setSheetState(() {
+                          selected = e.key;
+                        });
+                      },
+                      child: Container(
+                        height: 57,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(
+                            color: selected == e.key
+                                ? kDark
+                                : const Color(0xFFE5E7EB),
+                            width: selected == e.key ? 1.6 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                e.value,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: selected == e.key
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: kDark,
+                                ),
+                              ),
+                            ),
+
+                            selected == e.key
+                                ? Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: const BoxDecoration(
+                                      color: kDark,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.check,
+                                      size: 16,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Container(
+                                    width: 30,
+                                    height: 30,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: const Color(0xFFD1D5DB),
+                                        width: 1.4,
+                                      ),
+                                    ),
+                                  ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  SizedBox(
+                    width: double.infinity,
+                    height: 60,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        setState(() {
+                          _sortBy = selected;
+                          _page = 1;
+                        });
+
+                        Navigator.pop(context);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kDark,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                      ),
+                      child: const Text(
+                        'Apply Sort',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
   // ── Quick-filter sheet helpers ────────────────────────────────────────────
 
   void _openPropertyTypeSheet() => _showSheet(
     'Property Type',
-    const ['Apartment', 'Independent House/Villa', 'Gated Community Villa'],
+    const ['Any','Apartment', 'Independent House/Villa', 'Gated Community Villa'],
     (v) => setState(() {
       _quickPropertyType = v;
       _page = 1;
@@ -572,7 +704,7 @@ class _FlatmateViewDetailsScreenState
 
   void _openBhkSheet() => _showSheet(
     'BHK Type',
-    const ['1 BHK', '2 BHK', '3 BHK', '4 BHK', '4+ BHK'],
+    const ["Any BHK",'1 BHK', '2 BHK', '3 BHK', '4 BHK', '4+ BHK'],
     (v) => setState(() {
       _quickBhk = v;
       _page     = 1;
@@ -582,7 +714,7 @@ class _FlatmateViewDetailsScreenState
 
   void _openPriceSheet() {
     const priceOpts = [
-      'Any', '₹5,000', '₹8,000', '₹12,000',
+      'Any Price', '₹5,000', '₹8,000', '₹12,000',
       '₹20,000', '₹30,000', '₹50,000', '₹1,00,000',
     ];
     const priceMap = {
@@ -605,58 +737,192 @@ class _FlatmateViewDetailsScreenState
       },
     );
   }
+void _showSheet(
+  String title,
+  List<String> opts,
+  void Function(String) onPick, {
+  String currentValue = '',
+}) {
+  String selected = currentValue;
 
-  void _showSheet(
-    String title,
-    List<String> opts,
-    void Function(String) onPick, {
-    String currentValue = '',
-  }) {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                fontSize: 16, fontWeight: FontWeight.w700, color: kText,
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) {
+      return StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Container(
+            padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(32),
               ),
             ),
-            const SizedBox(height: 12),
-            ...opts.map(
-              (o) => ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(
-                  o,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: kText,
-                    fontWeight:
-                        o == currentValue ? FontWeight.w700 : FontWeight.w400,
+            child: SafeArea(
+              top: false,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Handle
+                  Container(
+                    width: 52,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD9D9D9),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
                   ),
-                ),
-                trailing: o == currentValue
-                    ? const Icon(Icons.check_rounded, color: kDark, size: 18)
-                    : null,
-                onTap: () {
-                  onPick(o == 'Any' ? '' : o);
-                  Navigator.pop(context);
-                },
+
+                  const SizedBox(height: 24),
+
+                  // Title + Close
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: kDark,
+                          ),
+                        ),
+                      ),
+                      InkWell(
+                        onTap: () => Navigator.pop(context),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFF5F5F5),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            color: kDark,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Options
+                  ...opts.map(
+                    (option) => InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () {
+                        setSheetState(() {
+                          selected = option;
+                        });
+                      },
+                      child: Container(
+                        height: 57,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: selected == option
+                                ? kDark
+                                : const Color(0xFFE3E3E3),
+                            width: selected == option ? 1.8 : 1.2,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                option,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: selected == option
+                                      ? FontWeight.w600
+                                      : FontWeight.w500,
+                                  color: kDark,
+                                ),
+                              ),
+                            ),
+
+                            selected == option
+                                ? Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: const BoxDecoration(
+                                      color: kDark,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(
+                                      Icons.check,
+                                      size: 18,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Container(
+                                    width: 36,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: const Color(0xFFD4D4D8),
+                                        width: 1.5,
+                                      ),
+                                    ),
+                                  ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 10),
+
+                  // Apply Button
+                  SizedBox(
+                    width: double.infinity,
+                    height: 57,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        onPick(
+                          selected == 'Any' ||
+                                  selected == 'Any BHK' ||
+                                  selected == 'Any price'
+                              ? ''
+                              : selected,
+                        );
+
+                        Navigator.pop(context);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kDark,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(32),
+                        ),
+                      ),
+                      child: const Text(
+                        'Apply',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
+          );
+        },
+      );
+    },
+  );
+}
   // ═════════════════════════════ BUILD ════════════════════════════════════
 
   @override

@@ -1,22 +1,22 @@
-// MyActivityScreen.dart
+// my_activity_screen.dart
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
-import 'package:rentit/ViewDetailsPages/Commercial/CommercialPropertyDetails.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:rentit/ViewDetailsPages/ApartmentViewDetails/ApartmentPropertyDetails.dart';
+import 'package:rentit/feature/like/provider/like_provider.dart';
 import 'package:rentit/feature/like/repo/like_repo.dart' as ApiConstants;
-import 'package:rentit/main/PropertyDetails.dart';
-import 'package:rentit/main/ViewAllpropertys.dart';
+import 'package:rentit/feature/visit/VisitProvider.dart';
 import 'package:rentit/screen/nav/mainnavigationscreen.dart';
 import 'package:rentit/screen/visit_scheduler_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:rentit/feature/like/provider/like_provider.dart';
-import 'package:rentit/ViewDetailsPages/ApartmentViewDetails/ApartmentPropertyDetails.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  PALETTE
 // ─────────────────────────────────────────────────────────────────────────────
+
 const Color _primary      = Color(0xFF1A2B40);
 const Color _primaryLight = Color(0xFFF0FAF4);
 const Color _green        = Color(0xFF0A7C66);
@@ -32,42 +32,50 @@ const Color _bg           = Color(0xFFF5F6F8);
 //  HELPERS
 // ─────────────────────────────────────────────────────────────────────────────
 
-List<dynamic> _parseList(dynamic val) {
+List<String> _parseImages(dynamic val) {
   if (val == null) return [];
-  if (val is bool)  return [];
-  if (val is List)  return val;
-  if (val is Map)   return val.values.toList();
+  if (val is List) return val.map((e) => e.toString()).toList();
   try {
     final p = jsonDecode(val.toString());
-    return p is List ? p : [];
-  } catch (_) {
-    return [];
-  }
+    if (p is List) return p.map((e) => e.toString()).toList();
+  } catch (_) {}
+  return [];
 }
 
-String _getTitle(Map<String, dynamic> p) {
-  if (p['occupation'] != null ||
-      p['gender'] != null ||
-      p['preferredTenant'] != null) {
-    return 'Flatmate';
+List<String> _getFeatures(Map<String, dynamic> p) {
+  final features = <String>[];
+  final amenities = p['amenities'];
+  if (amenities is List) {
+    features.addAll(amenities.map((e) => e.toString()));
   }
-  if (p['propertyName'] != null ||
-      p['roomType'] != null ||
-      p['foodIncluded'] != null) {
-    return p['propertyName']?.toString() ?? 'PG';
+  final pgAmenities = p['pgAmenities'];
+  if (pgAmenities is Map) {
+    pgAmenities.forEach((key, value) {
+      if (value == true) {
+        features.add(
+          key.replaceAllMapped(RegExp(r'([A-Z])'), (m) => ' ${m.group(1)}').trim(),
+        );
+      }
+    });
   }
-  if (p['commercialPropertyType'] != null ||
-      p['shopType'] != null ||
-      p['officeType'] != null) {
-    return p['commercialPropertyType']?.toString() ?? 'Commercial';
+  if ((p['furnishing'] ?? '').toString().isNotEmpty) {
+    features.add(p['furnishing'].toString());
   }
+  if ((p['parking'] ?? '').toString().isNotEmpty) {
+    features.add('Parking');
+  }
+  if (p['petAllowed'] == true) features.add('Pet Friendly');
+  if (p['foodIncluded'] == true) features.add('Food Included');
+  return features.toSet().toList();
+}
+
+String _apartmentTitle(Map<String, dynamic> p) {
   final parts = <String>[
     if (p['bhkType'] != null)       p['bhkType'].toString(),
     if (p['apartmentType'] != null) p['apartmentType'].toString(),
     if (p['buildingType'] != null)  p['buildingType'].toString(),
   ];
-  if (parts.isNotEmpty) return parts.join(' ');
-  return 'Property';
+  return parts.isNotEmpty ? parts.join(' ') : 'Apartment';
 }
 
 String _getAddress(Map<String, dynamic> p) {
@@ -99,15 +107,25 @@ String? _formatRent(dynamic val) {
 String _savedAgo(dynamic createdAt) {
   if (createdAt == null) return 'Saved recently';
   try {
-    final dt   = DateTime.parse(createdAt.toString());
-    final diff = DateTime.now().difference(dt);
-    if (diff.inDays >= 1) {
-      return 'Saved ${diff.inDays} day${diff.inDays > 1 ? 's' : ''} ago';
-    }
+    final diff = DateTime.now().difference(DateTime.parse(createdAt.toString()));
+    if (diff.inDays >= 1)  return 'Saved ${diff.inDays} day${diff.inDays > 1 ? 's' : ''} ago';
     if (diff.inHours >= 1) return 'Saved ${diff.inHours}h ago';
     return 'Saved just now';
   } catch (_) {
     return 'Saved recently';
+  }
+}
+
+/// e.g. "1d ago" label shown top-right on shortlist card
+String _shortAgo(dynamic createdAt) {
+  if (createdAt == null) return '';
+  try {
+    final diff = DateTime.now().difference(DateTime.parse(createdAt.toString()));
+    if (diff.inDays >= 1)  return '${diff.inDays}d ago';
+    if (diff.inHours >= 1) return '${diff.inHours}h ago';
+    return 'just now';
+  } catch (_) {
+    return '';
   }
 }
 
@@ -118,29 +136,59 @@ int _safeInt(dynamic val) {
   return int.tryParse(val.toString()) ?? 0;
 }
 
-/// Extract "YYYY-MM-DD" from an ISO datetime string.
-String? _extractDate(dynamic visitDateTime) {
-  if (visitDateTime == null) return null;
+String? _extractDate(dynamic raw) {
+  if (raw == null) return null;
   try {
-    final dt = DateTime.parse(visitDateTime.toString()).toLocal();
-    return '${dt.year}-'
-        '${dt.month.toString().padLeft(2, '0')}-'
-        '${dt.day.toString().padLeft(2, '0')}';
-  } catch (_) {
-    return null;
-  }
+    final dt = DateTime.parse(raw.toString()).toLocal();
+    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+  } catch (_) { return null; }
 }
 
-/// Extract "HH:mm" 24-hour time from an ISO datetime string.
-String? _extractTime(dynamic visitDateTime) {
-  if (visitDateTime == null) return null;
+String? _extractTime(dynamic raw) {
+  if (raw == null) return null;
   try {
-    final dt = DateTime.parse(visitDateTime.toString()).toLocal();
-    return '${dt.hour.toString().padLeft(2, '0')}:'
-        '${dt.minute.toString().padLeft(2, '0')}';
-  } catch (_) {
-    return null;
+    final dt = DateTime.parse(raw.toString()).toLocal();
+    return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  } catch (_) { return null; }
+}
+
+String _buildTitle(Map<String, dynamic> p) {
+  final bhk      = p['bhkType']?.toString().trim() ?? '';
+  final locality = p['locality']?.toString().trim() ?? '';
+  if (bhk.isNotEmpty) {
+    return locality.isNotEmpty ? '$bhk Apartment in $locality' : '$bhk Apartment';
   }
+  final propertyName = p['propertyName']?.toString().trim() ?? '';
+  if (propertyName.isNotEmpty) return propertyName;
+  final villaType = p['villaType']?.toString().trim() ?? '';
+  if (villaType.isNotEmpty) {
+    return locality.isNotEmpty ? '$villaType Villa in $locality' : '$villaType Villa';
+  }
+  final buildingType = p['buildingType']?.toString().trim() ?? '';
+  if (buildingType.isNotEmpty) {
+    return locality.isNotEmpty ? '$buildingType in $locality' : buildingType;
+  }
+  final propertyType = p['propertyType']?.toString().trim() ?? '';
+  if (propertyType.isNotEmpty) return propertyType;
+  return 'Property';
+}
+
+String _buildAddress(Map<String, dynamic> apartment) {
+  return (
+    apartment["location"]      ??
+    apartment["address"]       ??
+    apartment["fullAddress"]   ??
+    apartment["googleAddress"] ??
+    apartment["locality"]      ??
+    ""
+  ).toString();
+}
+
+String _tenantType(Map<String, dynamic> apartment) {
+  final tenants = apartment['preferredTenant'];
+  if (tenants is List && tenants.isNotEmpty) return tenants.first.toString();
+  if (tenants is String && tenants.trim().isNotEmpty) return tenants.trim();
+  return '';
 }
 
 // ═════════════════════════════════════════════════════════════════════════════
@@ -161,10 +209,8 @@ class _MyActivityScreenState extends ConsumerState<MyActivityScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-    _tabController.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _tabController = TabController(length: 2, vsync: this)
+      ..addListener(() { if (mounted) setState(() {}); });
   }
 
   @override
@@ -181,27 +227,24 @@ class _MyActivityScreenState extends ConsumerState<MyActivityScreen>
       Navigator.pushAndRemoveUntil(
         context,
         MaterialPageRoute(builder: (_) => const MainNavigationScreen()),
-        (route) => route.isFirst,
+        (r) => r.isFirst,
       );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final likesState  = ref.watch(likeProvider);
+    final likesAsync  = ref.watch(likeProvider);
     final visitsAsync = ref.watch(visitProvider);
 
-    final shortlistCount = likesState.maybeWhen(
+    final shortlistCount = likesAsync.maybeWhen(
       data:   (d) => d.length,
       orElse: () => 0,
     );
-    final visitsCount = visitsAsync.maybeWhen(
+    final pendingVisitsCount = visitsAsync.maybeWhen(
       data: (d) => d
-          .where((v) =>
-              (v as Map<String, dynamic>)['status']
-                  ?.toString()
-                  .toLowerCase() ==
-              'pending')
+          .whereType<Map<String, dynamic>>()
+          .where((v) => v['status']?.toString().toLowerCase() == 'pending')
           .length,
       orElse: () => 0,
     );
@@ -210,86 +253,28 @@ class _MyActivityScreenState extends ConsumerState<MyActivityScreen>
       backgroundColor: _bg,
       appBar: AppBar(
         backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
         elevation:       0,
         centerTitle:     false,
+        automaticallyImplyLeading: false,
+        titleSpacing: 16,
         title: const Text(
           'My Activity',
           style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize:   20,
+            fontWeight: FontWeight.w700,
+            fontSize:   24,
             color:      Colors.black,
+            letterSpacing: -0.3,
           ),
         ),
-        leading: IconButton(
-          icon:      const Icon(Icons.arrow_back, size: 22, color: _primary),
-          onPressed: _handleBack,
-        ),
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(56),
+          preferredSize: const Size.fromHeight(64),
           child: Container(
             color:   Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Container(
-              height:     40,
-              decoration: BoxDecoration(
-                color:        const Color(0xFFF0F0F0),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: TabBar(
-                controller:           _tabController,
-                indicatorSize:        TabBarIndicatorSize.tab,
-                dividerColor:         Colors.transparent,
-                labelColor:           Colors.black,
-                unselectedLabelColor: Colors.grey.shade500,
-                labelStyle: const TextStyle(
-                    fontWeight: FontWeight.w600, fontSize: 13),
-                unselectedLabelStyle: const TextStyle(
-                    fontWeight: FontWeight.w500, fontSize: 13),
-                indicator: BoxDecoration(
-                  color:        Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  boxShadow: [
-                    BoxShadow(
-                      color:      Colors.black.withOpacity(0.10),
-                      blurRadius: 4,
-                      offset:     const Offset(0, 1),
-                    ),
-                  ],
-                ),
-                tabs: [
-                  Tab(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text('Shortlisted'),
-                        if (shortlistCount > 0) ...[
-                          const SizedBox(width: 6),
-                          _CountBadge(
-                            count:  shortlistCount,
-                            active: _tabController.index == 0,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                  Tab(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Text('Visits'),
-                        if (visitsCount > 0) ...[
-                          const SizedBox(width: 6),
-                          _CountBadge(
-                            count:  visitsCount,
-                            active: _tabController.index == 1,
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: _SegmentedTabBar(
+              controller:     _tabController,
+              shortlistCount: shortlistCount,
+              visitsCount:    pendingVisitsCount,
             ),
           ),
         ),
@@ -297,12 +282,74 @@ class _MyActivityScreenState extends ConsumerState<MyActivityScreen>
       body: TabBarView(
         controller: _tabController,
         children: [
-          _ShortlistedTab(likesState: likesState, ref: ref),
+          _ShortlistedTab(likesAsync: likesAsync, ref: ref),
           _VisitsTab(visitsAsync: visitsAsync, ref: ref),
         ],
       ),
     );
   }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+//  SEGMENTED TAB BAR  – matches the pill-style switcher in the screenshot
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _SegmentedTabBar extends StatelessWidget {
+  final TabController controller;
+  final int shortlistCount;
+  final int visitsCount;
+
+  const _SegmentedTabBar({
+    required this.controller,
+    required this.shortlistCount,
+    required this.visitsCount,
+  });
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height:     44,
+        decoration: BoxDecoration(
+          color:        const Color(0xFFEEEEEE),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: TabBar(
+          controller:           controller,
+          dividerColor:         Colors.transparent,
+          indicatorSize:        TabBarIndicatorSize.tab,
+          labelColor:           Colors.black,
+          unselectedLabelColor: Colors.grey.shade500,
+          labelStyle:           const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+          unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          indicator: BoxDecoration(
+            color:        Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: [
+              BoxShadow(
+                color:      Colors.black.withOpacity(0.10),
+                blurRadius: 6,
+                offset:     const Offset(0, 2),
+              ),
+            ],
+          ),
+          tabs: [
+            _tabLabel('Shortlisted', shortlistCount, controller.index == 0),
+            _tabLabel('Visits',      visitsCount,    controller.index == 1),
+          ],
+        ),
+      );
+
+  Tab _tabLabel(String label, int count, bool active) => Tab(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(label),
+            if (count > 0) ...[
+              const SizedBox(width: 6),
+              _CountBadge(count: count, active: active),
+            ],
+          ],
+        ),
+      );
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -316,9 +363,9 @@ class _CountBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding:    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding:    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color:        active ? Colors.black : Colors.grey.shade400,
+          color:        active ? const Color(0xFF1A2B40) : Colors.grey.shade400,
           borderRadius: BorderRadius.circular(10),
         ),
         child: Text(
@@ -329,97 +376,50 @@ class _CountBadge extends StatelessWidget {
       );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 //  SHORTLISTED TAB
-// ─────────────────────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 
 class _ShortlistedTab extends StatelessWidget {
-  final AsyncValue<List<dynamic>> likesState;
+  final AsyncValue<List<dynamic>> likesAsync;
   final WidgetRef ref;
-  const _ShortlistedTab({required this.likesState, required this.ref});
+
+  const _ShortlistedTab({required this.likesAsync, required this.ref});
 
   @override
   Widget build(BuildContext context) {
-    return likesState.when(
+    return likesAsync.when(
       loading: () => const _LoadingList(),
       error:   (e, _) => _ErrorState(message: e.toString()),
-      data: (likesRaw) {
-        if (likesRaw.isEmpty) return const _EmptyShortlist();
+      data: (raw) {
+        if (raw.isEmpty) return const _EmptyShortlist();
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width:   double.infinity,
-              color:   Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              child: Text(
-                '${likesRaw.length} saved '
-                '${likesRaw.length == 1 ? 'property' : 'properties'}',
-                style: TextStyle(
-                  color:      Colors.grey.shade600,
-                  fontSize:   13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
+            _listHeader('${raw.length} saved ${raw.length == 1 ? 'property' : 'properties'}'),
             Expanded(
               child: ListView.separated(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 12),
-                itemCount:        likesRaw.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 14),
+                padding:          const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                itemCount:        raw.length,
+                separatorBuilder: (_, __) => const SizedBox(height: 16),
                 itemBuilder: (context, i) {
-                  final item = likesRaw[i] as Map<String, dynamic>;
-
-                  final bool isFlatmate =
-                      item['flatmate'] != null || item['flatmateId'] != null;
-
-                  final Map<String, dynamic> property = isFlatmate
-                      ? Map<String, dynamic>.from(
-                          item['flatmate'] as Map<String, dynamic>? ?? {},
-                        )
-                      : Map<String, dynamic>.from(
-                          (item['apartment'] as Map<String, dynamic>?) ??
-                              (item['property'] as Map<String, dynamic>?) ??
-                              item,
-                        );
-
-                  final int propertyId = isFlatmate
-                      ? _safeInt(item['flatmateId']) > 0
-                          ? _safeInt(item['flatmateId'])
-                          : _safeInt(property['id'])
-                      : _safeInt(item['apartmentId']) > 0
-                          ? _safeInt(item['apartmentId'])
-                          : _safeInt(item['propertyId']) > 0
-                              ? _safeInt(item['propertyId'])
-                              : _safeInt(property['id']);
-
-                  final dynamic savedAt = item['createdAt'] ?? item['savedAt'];
-
+                  final item        = raw[i] as Map<String, dynamic>;
+                  final apartment   = _extractApartment(item);
+                  final apartmentId = _resolveApartmentId(item, apartment);
+                  final savedAt     = item['createdAt'] ?? item['savedAt'];
                   return _ShortlistCard(
-                    apartment: property,
-                    savedAt:   savedAt,
-                    onRemove: () =>
-                        ref.read(likeProvider.notifier).toggle(propertyId),
+                    apartment:     apartment,
+                    savedAt:       savedAt,
+                    onRemove:      () => ref.read(likeProvider.notifier).toggle(apartmentId),
                     onViewDetails: () {
-                      if (!context.mounted || propertyId == 0) return;
-                      if (isFlatmate) {
-                        Navigator.pushNamed(
-                          context,
-                          '/flatmatepropertydetails',
-                          arguments: propertyId,
-                        );
-                      } else {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => ApartmentPropertyDetailScreen(
-                              propertyId: propertyId,
-                            ),
-                          ),
-                        );
-                      }
+                      if (!context.mounted || apartmentId == 0) return;
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => ApartmentPropertyDetailScreen(propertyId: apartmentId),
+                        ),
+                      );
                     },
                   );
                 },
@@ -430,17 +430,30 @@ class _ShortlistedTab extends StatelessWidget {
       },
     );
   }
+
+  Map<String, dynamic> _extractApartment(Map<String, dynamic> item) {
+    final raw = item['apartment'] ?? item['property'] ?? item;
+    if (raw is Map<String, dynamic>) return Map.from(raw);
+    return {};
+  }
+
+  int _resolveApartmentId(Map<String, dynamic> item, Map<String, dynamic> apartment) {
+    final fromItem = _safeInt(item['apartmentId']) > 0
+        ? _safeInt(item['apartmentId'])
+        : _safeInt(item['propertyId']);
+    return fromItem > 0 ? fromItem : _safeInt(apartment['id']);
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-//  SHORTLIST CARD
+//  SHORTLIST CARD  – matches the exact card design in the screenshots
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _ShortlistCard extends StatelessWidget {
   final Map<String, dynamic> apartment;
-  final dynamic              savedAt;
-  final VoidCallback         onRemove;
-  final VoidCallback         onViewDetails;
+  final dynamic savedAt;
+  final VoidCallback onRemove;
+  final VoidCallback onViewDetails;
 
   const _ShortlistCard({
     required this.apartment,
@@ -451,257 +464,295 @@ class _ShortlistCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final images   = _parseList(apartment['images']);
-    final imageUrl = images.isNotEmpty ? images[0].toString() : null;
-    final title    = _getTitle(apartment);
-    final address  = _getAddress(apartment);
-    final rent     = _formatRent(apartment['expectedRent']);
-    final timeAgo  = _savedAgo(savedAt);
-    final bhk        = apartment['bhkType']?.toString();
-    final furnishing = apartment['furnishing']?.toString();
-    final floor      = apartment['floor'];
+    final images     = _parseImages(apartment['images']);
+    final imageUrl   = images.isNotEmpty ? images.first : null;
+    final title      = _buildTitle(apartment);
+    final address    = _buildAddress(apartment);
+    final rent       = _formatRent(apartment['expectedRent']) ?? '₹0';
+    final tenantType = _tenantType(apartment);
+    final features   = _getFeatures(apartment);
+
+    final area = apartment['builtUpArea'] ??
+        apartment['area'] ??
+        apartment['squareFeet'] ??
+        apartment['sqft'];
+    final areaText = (area != null &&
+            area.toString().trim().isNotEmpty &&
+            area.toString() != '0')
+        ? area.toString()
+        : '';
 
     return Container(
       decoration: BoxDecoration(
         color:        Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.black.withOpacity(0.10), width: 1),
+        borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color:      Colors.black.withOpacity(0.06),
-            blurRadius: 12,
+            blurRadius: 16,
             offset:     const Offset(0, 4),
+            color:      Colors.black.withOpacity(0.07),
           ),
         ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize:       MainAxisSize.min,
         children: [
-          // ── Image ──────────────────────────────────────────────────────
+
+          // ── IMAGE SECTION ────────────────────────────────────────────────
           Stack(
             children: [
+              // Main image
               ClipRRect(
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(16)),
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
                 child: imageUrl != null
                     ? Image.network(
                         imageUrl,
-                        height:  200,
-                        width:   double.infinity,
-                        fit:     BoxFit.cover,
-                        errorBuilder:   (_, __, ___) => _imgPlaceholder(),
-                        loadingBuilder: (_, child, progress) =>
-                            progress == null ? child : _imgPlaceholder(),
+                        height:       220,
+                        width:        double.infinity,
+                        fit:          BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _imagePlaceholder(),
                       )
-                    : _imgPlaceholder(),
+                    : _imagePlaceholder(),
               ),
-              Positioned.fill(
-                child: ClipRRect(
-                  borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(16)),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin:  Alignment.topCenter,
-                        end:    Alignment.bottomCenter,
-                        colors: [
-                          Colors.transparent,
-                          Colors.transparent,
-                          Colors.black.withOpacity(0.55),
-                        ],
-                        stops: const [0.0, 0.50, 1.0],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+
+              // Heart button (top-right)
               Positioned(
-                top: 10, left: 10,
+                top: 12, right: 58,
+                child: _circleIconButton(Icons.favorite_border, null),
+              ),
+
+              // Share button (top-right)
+              Positioned(
+                top: 12, right: 12,
+                child: _circleIconButton(Icons.share_outlined, null),
+              ),
+
+              // "Saved X days ago" green badge (bottom-left)
+              Positioned(
+                left: 12, bottom: 12,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 9, vertical: 5),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                   decoration: BoxDecoration(
-                    color:        Colors.black.withOpacity(0.50),
-                    borderRadius: BorderRadius.circular(20),
+                    color:        const Color(0xFFE6FBF1),
+                    borderRadius: BorderRadius.circular(30),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.access_time_rounded,
-                          color: Colors.white, size: 12),
+                      const Icon(Icons.check_circle_rounded,
+                          size: 13, color: Color(0xFF10B981)),
                       const SizedBox(width: 4),
-                      Text(timeAgo,
-                          style: const TextStyle(
-                              color:      Colors.white,
-                              fontSize:   11,
-                              fontWeight: FontWeight.w500)),
+                      Text(
+                        _savedAgo(savedAt),
+                        style: const TextStyle(
+                          color:      Color(0xFF10B981),
+                          fontSize:   12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ),
-              if (images.length > 1)
-                Positioned(
-                  bottom: 44, left: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 7, vertical: 3),
-                    decoration: BoxDecoration(
-                        color:        Colors.black54,
-                        borderRadius: BorderRadius.circular(20)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(Icons.photo_camera_outlined,
-                            size: 11, color: Colors.white),
-                        const SizedBox(width: 4),
-                        Text('${images.length} photos',
-                            style: const TextStyle(
-                                color:      Colors.white,
-                                fontSize:   10,
-                                fontWeight: FontWeight.w600)),
-                      ],
-                    ),
-                  ),
-                ),
-              if (rent != null)
-                Positioned(
-                  bottom: 12, left: 14,
-                  child: Text(
-                    '$rent/month',
-                    style: const TextStyle(
-                      color:         Colors.white,
-                      fontSize:      18,
-                      fontWeight:    FontWeight.bold,
-                      letterSpacing: 0.2,
-                      shadows: [
-                        Shadow(
-                            blurRadius: 6,
-                            color:      Colors.black54,
-                            offset:     Offset(0, 1)),
-                      ],
-                    ),
-                  ),
-                ),
+
+              // "1d ago" grey label (bottom-right)
               Positioned(
-                top: 10, right: 10,
-                child: GestureDetector(
-                  onTap: onRemove,
-                  child: Container(
-                    width:  36,
-                    height: 36,
-                    decoration: const BoxDecoration(
-                      color: Colors.white, shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                            color:      Colors.black12,
-                            blurRadius: 6,
-                            offset:     Offset(0, 2)),
-                      ],
-                    ),
-                    child: const Center(
-                      child: Icon(Icons.favorite, size: 18, color: _red),
-                    ),
+                right: 12, bottom: 16,
+                child: Text(
+                  _shortAgo(savedAt),
+                  style: TextStyle(
+                    color:      Colors.grey.shade500,
+                    fontSize:   12,
+                    fontWeight: FontWeight.w500,
                   ),
                 ),
               ),
             ],
           ),
 
-          // ── Body ───────────────────────────────────────────────────────
+          // ── CARD BODY ────────────────────────────────────────────────────
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 13, 14, 14),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+
+                // Title
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontSize:   16,
-                    fontWeight: FontWeight.w800,
-                    color:      _text,
-                    height:     1.2,
-                  ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize:   18,
+                    fontWeight: FontWeight.w700,
+                    color:      Color(0xFF111827),
+                    height:     1.25,
+                  ),
                 ),
-                const SizedBox(height: 5),
-                if (address.isNotEmpty)
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 14, color: _text3),
+
+                const SizedBox(height: 6),
+
+                // Address row
+                Row(
+                  children: [
+                    Icon(Icons.location_on_outlined,
+                        size: 15, color: Colors.grey.shade500),
+                    const SizedBox(width: 3),
+                    Expanded(
+                      child: Text(
+                        address,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            color: Colors.grey.shade600, fontSize: 13),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 12),
+
+                // Price / area / tenant row
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      rent,
+                      style: const TextStyle(
+                        fontSize:   22,
+                        fontWeight: FontWeight.w800,
+                        color:      Color(0xFF111827),
+                      ),
+                    ),
+                    Text(
+                      '/mo',
+                      style: TextStyle(
+                          color:    Colors.grey.shade600,
+                          fontSize: 14),
+                    ),
+                    if (areaText.isNotEmpty) ...[
+                      const SizedBox(width: 16),
+                      Icon(Icons.trending_up_rounded,
+                          size: 15, color: Colors.grey.shade500),
                       const SizedBox(width: 3),
-                      Expanded(
+                      Text(
+                        '$areaText sq.ft',
+                        style: TextStyle(
+                            color:    Colors.grey.shade700,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500),
+                      ),
+                    ],
+                    if (tenantType.isNotEmpty) ...[
+                      const SizedBox(width: 16),
+                      Icon(Icons.people_outline,
+                          size: 15, color: Colors.grey.shade500),
+                      const SizedBox(width: 3),
+                      Flexible(
                         child: Text(
-                          address,
-                          style: const TextStyle(
-                              fontSize: 12, color: _text3),
-                          maxLines: 1,
+                          tenantType,
                           overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color:      Colors.grey.shade700,
+                              fontSize:   13,
+                              fontWeight: FontWeight.w500),
                         ),
                       ),
                     ],
-                  ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 6, runSpacing: 6,
-                  children: [
-                    if (bhk != null)
-                      _infoPill(bhk,
-                          bg: const Color(0xFFF3F4F6), color: _text2),
-                    if (furnishing != null)
-                      _infoPill(furnishing,
-                          bg: const Color(0xFFEFF6FF),
-                          color: const Color(0xFF3B82F6)),
-                    if (floor != null)
-                      _infoPill('Floor $floor',
-                          bg: const Color(0xFFFFF7ED), color: _orange),
                   ],
                 ),
+
                 const SizedBox(height: 14),
+
+                // FEATURES label
+                Text(
+                  'FEATURES',
+                  style: TextStyle(
+                    fontSize:      11,
+                    letterSpacing: 1.1,
+                    fontWeight:    FontWeight.w700,
+                    color:         Colors.grey.shade500,
+                  ),
+                ),
+
+                const SizedBox(height: 8),
+
+                // Feature chips
+                if (features.isNotEmpty)
+                  Wrap(
+                    spacing:    8,
+                    runSpacing: 8,
+                    children: features.map(
+                      (e) => Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 7),
+                        decoration: BoxDecoration(
+                          color:        const Color(0xFFF4F4F5),
+                          borderRadius: BorderRadius.circular(20),
+                          border:       Border.all(
+                              color: const Color(0xFFE5E7EB), width: 1),
+                        ),
+                        child: Text(
+                          e,
+                          style: const TextStyle(
+                              fontSize:   13,
+                              fontWeight: FontWeight.w500,
+                              color:      Color(0xFF374151)),
+                        ),
+                      ),
+                    ).toList(),
+                  ),
+
+                const SizedBox(height: 16),
+
+                // Action buttons – "View Details" + "Remove"
                 Row(
                   children: [
                     Expanded(
                       child: SizedBox(
-                        height: 44,
+                        height: 48,
                         child: ElevatedButton(
                           onPressed: onViewDetails,
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: _primary,
-                            foregroundColor: Colors.white,
+                            backgroundColor: const Color(0xFF1A2B40),
                             elevation:       0,
                             shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10)),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                          child: const Text('View Details',
-                              style: TextStyle(
-                                  fontSize:   13,
-                                  fontWeight: FontWeight.w700)),
+                          child: const Text(
+                            'View Details',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize:   15,
+                              color:      Colors.white,
+                            ),
+                          ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                      height: 44,
-                      child: OutlinedButton.icon(
-                        onPressed: onRemove,
-                        icon: const Icon(Icons.delete_outline,
-                            size: 18, color: Color(0xFFE53935)),
-                        label: const Text('Remove',
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: SizedBox(
+                        height: 48,
+                        child: ElevatedButton(
+                          onPressed: onRemove,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFCECEC),
+                            elevation:       0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                          ),
+                          child: const Text(
+                            'Remove',
                             style: TextStyle(
-                              fontSize:   13,
-                              fontWeight: FontWeight.w600,
-                              color:      Color(0xFFE53935),
-                            )),
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: const Color(0xFFFFEBEE),
-                          side: const BorderSide(
-                              color: Color(0xFFFFCDD2), width: 1.2),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                          padding:
-                              const EdgeInsets.symmetric(horizontal: 16),
+                              color:      Color(0xFFDC2626),
+                              fontWeight: FontWeight.w700,
+                              fontSize:   15,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -715,39 +766,48 @@ class _ShortlistCard extends StatelessWidget {
     );
   }
 
-  Widget _infoPill(String text,
-          {required Color bg, required Color color}) =>
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-            color: bg, borderRadius: BorderRadius.circular(6)),
-        child: Text(text,
-            style: TextStyle(
-                fontSize:   11,
-                fontWeight: FontWeight.w600,
-                color:      color)),
-      );
-
-  Widget _imgPlaceholder() => Container(
-        height: 200,
-        width:  double.infinity,
+  Widget _imagePlaceholder() => Container(
+        height:     220,
+        width:      double.infinity,
         decoration: const BoxDecoration(
           color:        _primaryLight,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: const Center(
           child: Icon(Icons.apartment_outlined, size: 52, color: _green),
         ),
       );
+
+  Widget _circleIconButton(IconData icon, VoidCallback? onTap) =>
+      GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width:  40,
+          height: 40,
+          decoration: BoxDecoration(
+            color:     Colors.white,
+            shape:     BoxShape.circle,
+            boxShadow: [
+              BoxShadow(
+                color:      Colors.black.withOpacity(0.10),
+                blurRadius: 8,
+                offset:     const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Icon(icon, size: 20, color: const Color(0xFF374151)),
+        ),
+      );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 //  VISITS TAB
-// ─────────────────────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 
 class _VisitsTab extends StatelessWidget {
   final AsyncValue<List<dynamic>> visitsAsync;
   final WidgetRef ref;
+
   const _VisitsTab({required this.visitsAsync, required this.ref});
 
   @override
@@ -755,187 +815,36 @@ class _VisitsTab extends StatelessWidget {
     return visitsAsync.when(
       loading: () => const _LoadingList(),
       error:   (e, _) => _ErrorState(message: e.toString()),
-      data: (visitsRaw) {
-        final visits =
-            visitsRaw.map((e) => e as Map<String, dynamic>).toList();
+      data: (raw) {
+        final visits = raw.whereType<Map<String, dynamic>>().toList();
         if (visits.isEmpty) return const _EmptyVisits();
 
-        final active = visits
-            .where((v) =>
-                v['status']?.toString().toLowerCase() == 'pending')
-            .length;
-        final cancelled =
-            visits.where((v) => v['status'] == 'cancelled').length;
-
-        String subtitle = '$active active';
-        if (cancelled > 0) subtitle += ' · $cancelled cancelled';
+        final pending   = visits.where((v) => v['status']?.toString().toLowerCase() == 'pending').length;
+        final cancelled = visits.where((v) => v['status']?.toString().toLowerCase() == 'cancelled').length;
+        final subtitle  = '$pending active${cancelled > 0 ? ' · $cancelled cancelled' : ''}';
 
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width:   double.infinity,
-              color:   Colors.white,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 16, vertical: 10),
-              child: Text(
-                subtitle,
-                style: TextStyle(
-                  color:      Colors.grey.shade600,
-                  fontSize:   13,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
+            _listHeader(subtitle),
             Expanded(
               child: ListView.separated(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 16, vertical: 12),
+                padding:          const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 itemCount:        visits.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 12),
                 itemBuilder: (context, i) {
-                  final visit = visits[i];
-
-                  // property object for address/images
-                  final p = (visit['property'] ??
-                      visit['apartment'] ??
-                      <String, dynamic>{}) as Map<String, dynamic>;
-
-                  final int safeVisitId = _safeInt(visit['id']);
+                  final visit     = visits[i];
+                  final apartment = _extractApartment(visit);
+                  final visitId   = _safeInt(visit['id']);
 
                   return _VisitCard(
-                    visit:    visit,
-                    property: p,
-
-                    // ── View Details ──────────────────────────────────────
-                    onViewDetails: () {
-                      final int propId =
-                          _safeInt(visit['propertyId']) > 0
-                              ? _safeInt(visit['propertyId'])
-                              : _safeInt(visit['apartmentId']) > 0
-                                  ? _safeInt(visit['apartmentId'])
-                                  : _safeInt(p['id']);
-
-                      if (propId == 0 || !context.mounted) return;
-
-                      final String propertyType = (visit['propertyType'] ??
-                              p['propertyType'] ??
-                              p['propertyType2'] ??
-                              p['commercialPropertyType'] ??
-                              '')
-                          .toString()
-                          .trim()
-                          .toLowerCase();
-
-                      debugPrint('VISIT PROPERTY TYPE 👉 $propertyType');
-                      debugPrint('VISIT PROPERTY ID   👉 $propId');
-
-                      if (propertyType.contains('pg') ||
-                          propertyType.contains('hostel') ||
-                          propertyType.contains('flatmate')) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) =>
-                                PropertyDetailScreen(propertyId: propId),
-                          ),
-                        );
-                        return;
-                      }
-
-                      if (propertyType.contains('commercial') ||
-                          p['commercialPropertyType'] != null) {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => CommercialPropertyDetailScreen(
-                                propertyId: propId),
-                          ),
-                        );
-                        return;
-                      }
-
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => ApartmentPropertyDetailScreen(
-                              propertyId: propId),
-                        ),
-                      );
-                    },
-
-                    // ── Reschedule ────────────────────────────────────────
-                    onReschedule: () async {
-                      final int propId =
-                          _safeInt(visit['propertyId']) > 0
-                              ? _safeInt(visit['propertyId'])
-                              : _safeInt(visit['apartmentId']) > 0
-                                  ? _safeInt(visit['apartmentId'])
-                                  : _safeInt(p['id']);
-
-                      if (propId == 0 || !context.mounted) return;
-
-                      final String propertyType = (visit['propertyType'] ??
-                              p['propertyType'] ??
-                              p['propertyType2'] ??
-                              p['commercialPropertyType'] ??
-                              '')
-                          .toString()
-                          .trim();
-
-                      // Safe visitId: only pass if > 0
-                      final int? rescheduleVisitId =
-                          safeVisitId > 0 ? safeVisitId : null;
-
-                      // Extract date + time from visitDateTime ISO string
-                      String? initialDateStr;
-                      String? initialTimeStr;
-
-                      final dynamic rawDT =
-                          visit['visitDateTime'] ??
-                          visit['scheduledAt'] ??
-                          visit['dateTime'];
-
-                      if (rawDT != null) {
-                        initialDateStr = _extractDate(rawDT);
-                        initialTimeStr = _extractTime(rawDT);
-                      } else {
-                        // Fallback: separate fields
-                        initialDateStr = visit['date']?.toString();
-                        initialTimeStr = visit['time']?.toString();
-                      }
-
-                      debugPrint('🔁 RESCHEDULE VISIT ID     : $rescheduleVisitId');
-                      debugPrint('🔁 RESCHEDULE PROPERTY ID  : $propId');
-                      debugPrint('🔁 RESCHEDULE PROPERTY TYPE: $propertyType');
-                      debugPrint('🔁 INITIAL DATE            : $initialDateStr');
-                      debugPrint('🔁 INITIAL TIME (24h)      : $initialTimeStr');
-
-                      final result = await Navigator.push<bool>(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => VisitSchedulerScreen(
-                            propertyId:   propId,
-                            propertyType: propertyType,
-                            visitId:      rescheduleVisitId,
-                            initialDate:  initialDateStr,
-                            initialTime:  initialTimeStr,
-                          ),
-                        ),
-                      );
-
-                      // Refresh visits list after a successful reschedule
-                      if (result == true) {
-                        ref.invalidate(visitProvider);
-                      }
-                    },
-
-                    // ── Cancel ────────────────────────────────────────────
+                    visit:         visit,
+                    apartment:     apartment,
+                    onViewDetails: () => _openApartmentDetails(context, visit, apartment),
+                    onReschedule:  () => _openReschedule(context, visit, apartment, visitId),
                     onCancel: () {
-                      if (safeVisitId > 0) {
-                        ref
-                            .read(visitProvider.notifier)
-                            .cancelVisit(safeVisitId);
+                      if (visitId > 0) {
+                        ref.read(visitProvider.notifier).cancelVisit(visitId);
                       }
                     },
                   );
@@ -947,6 +856,64 @@ class _VisitsTab extends StatelessWidget {
       },
     );
   }
+
+  Map<String, dynamic> _extractApartment(Map<String, dynamic> visit) {
+    final raw = visit['apartment'] ?? visit['property'] ?? <String, dynamic>{};
+    if (raw is Map<String, dynamic>) return Map.from(raw);
+    return {};
+  }
+
+  int _resolveApartmentId(Map<String, dynamic> visit, Map<String, dynamic> apartment) {
+    final fromVisit = _safeInt(visit['apartmentId']) > 0
+        ? _safeInt(visit['apartmentId'])
+        : _safeInt(visit['propertyId']);
+    return fromVisit > 0 ? fromVisit : _safeInt(apartment['id']);
+  }
+
+  void _openApartmentDetails(
+      BuildContext context, Map<String, dynamic> visit, Map<String, dynamic> apartment) {
+    final id = _resolveApartmentId(visit, apartment);
+    if (id == 0 || !context.mounted) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ApartmentPropertyDetailScreen(propertyId: id),
+      ),
+    );
+  }
+
+  Future<void> _openReschedule(
+    BuildContext context,
+    Map<String, dynamic> visit,
+    Map<String, dynamic> apartment,
+    int visitId,
+  ) async {
+    final id = _resolveApartmentId(visit, apartment);
+    if (id == 0 || !context.mounted) return;
+
+    final rawDT       = visit['visitDateTime'] ?? visit['scheduledAt'];
+    final initialDate = _extractDate(rawDT) ?? visit['date']?.toString();
+    final initialTime = _extractTime(rawDT) ?? visit['time']?.toString();
+    final safeVisitId = visitId > 0 ? visitId : null;
+
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => VisitSchedulerScreen(
+          propertyId:   id,
+          propertyType: 'apartment',
+          visitId:      safeVisitId,
+          initialDate:  initialDate,
+          initialTime:  initialTime,
+        ),
+      ),
+    );
+
+    if (result == true) {
+      // ignore: unused_result
+      ref.invalidate(visitProvider);
+    }
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -955,64 +922,49 @@ class _VisitsTab extends StatelessWidget {
 
 class _VisitCard extends StatelessWidget {
   final Map<String, dynamic> visit;
-  final Map<String, dynamic> property;
+  final Map<String, dynamic> apartment;
   final VoidCallback         onViewDetails;
   final VoidCallback         onReschedule;
   final VoidCallback         onCancel;
 
   const _VisitCard({
     required this.visit,
-    required this.property,
+    required this.apartment,
     required this.onViewDetails,
     required this.onReschedule,
     required this.onCancel,
   });
 
-  String _capitalize(String s) =>
-      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-
-  String _formatDate(dynamic dtRaw) {
-    if (dtRaw == null) return 'Not scheduled';
+  String _formatDate(dynamic raw) {
+    if (raw == null) return 'Not scheduled';
     try {
-      final dt = DateTime.parse(dtRaw.toString()).toLocal();
-      const months = [
-        'Jan','Feb','Mar','Apr','May','Jun',
-        'Jul','Aug','Sep','Oct','Nov','Dec',
-      ];
-      const days = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+      final dt = DateTime.parse(raw.toString()).toLocal();
+      const months = ['Jan','Feb','Mar','Apr','May','Jun',
+                      'Jul','Aug','Sep','Oct','Nov','Dec'];
+      const days   = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
       return '${days[dt.weekday - 1]}, ${dt.day} ${months[dt.month - 1]} ${dt.year}';
-    } catch (_) {
-      return 'Invalid date';
-    }
+    } catch (_) { return 'Invalid date'; }
   }
 
-  String _formatTime(dynamic dtRaw) {
-    if (dtRaw == null) return '';
+  String _formatTime(dynamic raw) {
+    if (raw == null) return '';
     try {
-      final dt   = DateTime.parse(dtRaw.toString()).toLocal();
-      final hour = dt.hour > 12
-          ? dt.hour - 12
-          : (dt.hour == 0 ? 12 : dt.hour);
-      final ampm = dt.hour >= 12 ? 'PM' : 'AM';
-      return '$hour:${dt.minute.toString().padLeft(2, '0')} $ampm';
-    } catch (_) {
-      return '';
-    }
+      final dt   = DateTime.parse(raw.toString()).toLocal();
+      final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
+      return '$hour:${dt.minute.toString().padLeft(2, '0')} ${dt.hour >= 12 ? 'PM' : 'AM'}';
+    } catch (_) { return ''; }
   }
 
   @override
   Widget build(BuildContext context) {
-    final status    = (visit['status'] ?? 'pending').toString();
-    final isPending = status.toLowerCase() == 'pending';
-
-    final rawType = visit['propertyType']?.toString().trim() ?? '';
-    final title   = rawType.isNotEmpty ? rawType : _getTitle(property);
-
-    final address  = _getAddress(property);
-    final images   = _parseList(property['images']);
-    final imageUrl = images.isNotEmpty ? images[0].toString() : null;
-    final dateText = _formatDate(visit['visitDateTime']);
-    final timeText = _formatTime(visit['visitDateTime']);
+    final status    = (visit['status'] ?? 'pending').toString().toLowerCase();
+    final isPending = status == 'pending';
+    final images    = _parseImages(apartment['images']);
+    final imageUrl  = images.isNotEmpty ? images.first : null;
+    final title     = _apartmentTitle(apartment);
+    final address   = _getAddress(apartment);
+    final dateText  = _formatDate(visit['visitDateTime']);
+    final timeText  = _formatTime(visit['visitDateTime']);
 
     return Container(
       decoration: BoxDecoration(
@@ -1021,9 +973,10 @@ class _VisitCard extends StatelessWidget {
         border:       Border.all(color: Colors.black.withOpacity(0.07)),
         boxShadow: [
           BoxShadow(
-              color:      Colors.black.withOpacity(0.04),
-              blurRadius: 10,
-              offset:     const Offset(0, 3)),
+            color:      Colors.black.withOpacity(0.04),
+            blurRadius: 10,
+            offset:     const Offset(0, 3),
+          ),
         ],
       ),
       child: Padding(
@@ -1031,76 +984,16 @@ class _VisitCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Top row ───────────────────────────────────────────────
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: imageUrl != null
-                      ? Image.network(
-                          imageUrl,
-                          width: 90, height: 90, fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => _thumbPlaceholder(),
-                        )
-                      : _thumbPlaceholder(),
-                ),
+                _Thumbnail(imageUrl: imageUrl),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Status pill
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        decoration: BoxDecoration(
-                          color: isPending
-                              ? const Color(0xFFFFF3E0)
-                              : status.toLowerCase() == 'cancelled'
-                                  ? const Color(0xFFFFEBEE)
-                                  : const Color(0xFFECFDF5),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isPending
-                                ? const Color(0xFFFFB74D)
-                                : status.toLowerCase() == 'cancelled'
-                                    ? const Color(0xFFFFCDD2)
-                                    : const Color(0xFF6EE7B7),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              isPending
-                                  ? Icons.access_time_rounded
-                                  : status.toLowerCase() == 'cancelled'
-                                      ? Icons.cancel_outlined
-                                      : Icons.check_circle_outline_rounded,
-                              size:  14,
-                              color: isPending
-                                  ? const Color(0xFFE65100)
-                                  : status.toLowerCase() == 'cancelled'
-                                      ? _red
-                                      : _green,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              _capitalize(status),
-                              style: TextStyle(
-                                fontSize:   10,
-                                fontWeight: FontWeight.w600,
-                                color: isPending
-                                    ? const Color(0xFFE65100)
-                                    : status.toLowerCase() == 'cancelled'
-                                        ? _red
-                                        : _green,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                      _StatusPill(status: status),
                       const SizedBox(height: 8),
                       Text(
                         title,
@@ -1113,26 +1006,7 @@ class _VisitCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                       ),
                       const SizedBox(height: 5),
-                      if (address.isNotEmpty)
-                        Row(
-                          children: [
-                            Icon(Icons.location_on_outlined,
-                                size:  13,
-                                color: Colors.grey.shade500),
-                            const SizedBox(width: 3),
-                            Expanded(
-                              child: Text(
-                                address,
-                                style: TextStyle(
-                                    fontSize:   11,
-                                    color:      Colors.grey.shade600,
-                                    fontWeight: FontWeight.w500),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ),
+                      if (address.isNotEmpty) _AddressRow(address: address),
                     ],
                   ),
                 ),
@@ -1140,137 +1014,47 @@ class _VisitCard extends StatelessWidget {
             ),
 
             const SizedBox(height: 12),
-
-            // ── Date/time row ─────────────────────────────────────────
-            Container(
-              width:   double.infinity,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color:        const Color(0xFFF3F4F6),
-                borderRadius: BorderRadius.circular(10),
-                border:       Border.all(color: _border),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.calendar_today_outlined,
-                      size: 16, color: Colors.grey.shade700),
-                  const SizedBox(width: 6),
-                  Text(dateText,
-                      style: TextStyle(
-                          fontSize:   13,
-                          fontWeight: FontWeight.w600,
-                          color:      Colors.grey.shade800)),
-                  const Spacer(),
-                  Container(
-                      height: 20, width: 1,
-                      color: Colors.grey.shade400),
-                  const Spacer(),
-                  if (timeText.isNotEmpty) ...[
-                    Icon(Icons.access_time,
-                        size: 16, color: Colors.grey.shade700),
-                    const SizedBox(width: 6),
-                    Text(timeText,
-                        style: TextStyle(
-                            fontSize:   13,
-                            fontWeight: FontWeight.w600,
-                            color:      Colors.grey.shade800)),
-                  ],
-                  const Spacer(),
-                ],
-              ),
-            ),
-
+            _DateTimeRow(dateText: dateText, timeText: timeText),
             const SizedBox(height: 12),
 
-            // ── Action buttons ────────────────────────────────────────
             if (isPending)
-              Row(
-                children: [
-                  Expanded(
-                    child: SizedBox(
-                      height: 44,
-                      child: ElevatedButton(
-                        onPressed: onViewDetails,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: _primary,
-                          foregroundColor: Colors.white,
-                          elevation:       0,
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: const Text('View Details',
-                            style: TextStyle(
-                                fontSize:   13,
-                                fontWeight: FontWeight.w600)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: SizedBox(
-                      height: 44,
-                      child: OutlinedButton(
-                        onPressed: onReschedule,
-                        style: OutlinedButton.styleFrom(
-                          backgroundColor: const Color(0xFFF3F4F6),
-                          side: const BorderSide(
-                              color: Color(0xFFCBD5E1)),
-                          shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10)),
-                        ),
-                        child: const Text('Reschedule',
-                            style: TextStyle(
-                                fontSize:   13,
-                                color:      _primary,
-                                fontWeight: FontWeight.w600)),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  SizedBox(
-                    height: 44, width: 44,
-                    child: OutlinedButton(
-                      onPressed: onCancel,
-                      style: OutlinedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFFEBEE),
-                        side: const BorderSide(
-                            color: Color(0xFFFFCDD2)),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10)),
-                        padding: EdgeInsets.zero,
-                      ),
-                      child: const Icon(Icons.close_rounded,
-                          color: Color(0xFFE53935), size: 20),
-                    ),
-                  ),
-                ],
+              _PendingActions(
+                onViewDetails: onViewDetails,
+                onReschedule:  onReschedule,
+                onCancel:      onCancel,
               )
             else
-              SizedBox(
-                width:  double.infinity,
-                height: 40,
-                child: OutlinedButton(
-                  onPressed: onViewDetails,
-                  style: OutlinedButton.styleFrom(
-                    side:  BorderSide(color: Colors.grey.shade300),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                  child: const Text('View Details',
-                      style: TextStyle(
-                          fontSize:   13,
-                          color:      Colors.black87,
-                          fontWeight: FontWeight.w600)),
-                ),
-              ),
+              _ViewDetailsButton(onPressed: onViewDetails),
           ],
         ),
       ),
     );
   }
+}
 
-  Widget _thumbPlaceholder() => Container(
+// ═════════════════════════════════════════════════════════════════════════════
+//  SHARED SMALL WIDGETS
+// ═════════════════════════════════════════════════════════════════════════════
+
+class _Thumbnail extends StatelessWidget {
+  final String? imageUrl;
+  const _Thumbnail({this.imageUrl});
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: imageUrl != null
+            ? Image.network(
+                imageUrl!,
+                width:        90,
+                height:       90,
+                fit:          BoxFit.cover,
+                errorBuilder: (_, __, ___) => _placeholder(),
+              )
+            : _placeholder(),
+      );
+
+  Widget _placeholder() => Container(
         width:  90,
         height: 90,
         decoration: BoxDecoration(
@@ -1283,108 +1067,230 @@ class _VisitCard extends StatelessWidget {
       );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-//  VISIT PROVIDER
-// ─────────────────────────────────────────────────────────────────────────────
+class _StatusPill extends StatelessWidget {
+  final String status;
+  const _StatusPill({required this.status});
 
-final visitProvider = AsyncNotifierProvider<VisitNotifier, List<dynamic>>(
-  VisitNotifier.new,
-);
-
-class VisitNotifier extends AsyncNotifier<List<dynamic>> {
   @override
-  Future<List<dynamic>> build() => _fetchVisits();
+  Widget build(BuildContext context) {
+    final isPending   = status == 'pending';
+    final isCancelled = status == 'cancelled';
 
-  Future<List<dynamic>> _fetchVisits() async {
-    final token = await _getToken();
-    if (token == null) return [];
+    final bg     = isPending   ? const Color(0xFFFFF3E0)
+                 : isCancelled ? const Color(0xFFFFEBEE)
+                               : const Color(0xFFECFDF5);
+    final border = isPending   ? const Color(0xFFFFB74D)
+                 : isCancelled ? const Color(0xFFFFCDD2)
+                               : const Color(0xFF6EE7B7);
+    final color  = isPending   ? const Color(0xFFE65100)
+                 : isCancelled ? _red
+                               : _green;
+    final icon   = isPending   ? Icons.access_time_rounded
+                 : isCancelled ? Icons.cancel_outlined
+                               : Icons.check_circle_outline_rounded;
 
-    final response = await http.get(
-      Uri.parse('${ApiConstants.baseUrl}/visit/my'),
-      headers: {
-        'Content-Type':  'application/json',
-        'Authorization': 'Bearer $token',
-      },
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color:        bg,
+        borderRadius: BorderRadius.circular(20),
+        border:       Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 13, color: color),
+          const SizedBox(width: 4),
+          Text(
+            '${status[0].toUpperCase()}${status.substring(1)}',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: color),
+          ),
+        ],
+      ),
     );
-
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      return data is List ? data : [];
-    }
-
-    return [];
-  }
-
-  Future<void> cancelVisit(int visitId) async {
-    final token = await _getToken();
-    if (token == null) return;
-
-    await http.patch(
-      Uri.parse('${ApiConstants.baseUrl}/visit/$visitId/cancel'),
-      headers: {
-        'Content-Type':  'application/json',
-        'Authorization': 'Bearer $token',
-      },
-    );
-
-    ref.invalidateSelf();
-  }
-
-  Future<void> rescheduleVisit(
-      int visitId, String newDate, String newTime) async {
-    final token = await _getToken();
-    if (token == null) return;
-
-    await http.patch(
-      Uri.parse('${ApiConstants.baseUrl}/visit/$visitId/reschedule'),
-      headers: {
-        'Content-Type':  'application/json',
-        'Authorization': 'Bearer $token',
-      },
-      body: jsonEncode({'date': newDate, 'time': newTime}),
-    );
-
-    ref.invalidateSelf();
-  }
-
-  Future<String?> _getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('token');
   }
 }
 
+class _AddressRow extends StatelessWidget {
+  final String address;
+  const _AddressRow({required this.address});
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Icon(Icons.location_on_outlined, size: 13, color: Colors.grey.shade500),
+          const SizedBox(width: 3),
+          Expanded(
+            child: Text(
+              address,
+              style: TextStyle(
+                  fontSize: 11, color: Colors.grey.shade600, fontWeight: FontWeight.w500),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      );
+}
+
+class _DateTimeRow extends StatelessWidget {
+  final String dateText;
+  final String timeText;
+  const _DateTimeRow({required this.dateText, required this.timeText});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        width:   double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color:        const Color(0xFFF3F4F6),
+          borderRadius: BorderRadius.circular(10),
+          border:       Border.all(color: _border),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.calendar_today_outlined, size: 16, color: Colors.grey.shade700),
+            const SizedBox(width: 6),
+            Text(
+              dateText,
+              style: TextStyle(
+                  fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey.shade800),
+            ),
+            const Spacer(),
+            Container(height: 20, width: 1, color: Colors.grey.shade400),
+            const Spacer(),
+            if (timeText.isNotEmpty) ...[
+              Icon(Icons.access_time, size: 16, color: Colors.grey.shade700),
+              const SizedBox(width: 6),
+              Text(
+                timeText,
+                style: TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey.shade800),
+              ),
+            ],
+          ],
+        ),
+      );
+}
+
+class _PendingActions extends StatelessWidget {
+  final VoidCallback onViewDetails;
+  final VoidCallback onReschedule;
+  final VoidCallback onCancel;
+
+  const _PendingActions({
+    required this.onViewDetails,
+    required this.onReschedule,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Expanded(
+            child: SizedBox(
+              height: 44,
+              child: ElevatedButton(
+                onPressed: onViewDetails,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _primary,
+                  foregroundColor: Colors.white,
+                  elevation:       0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text('View Details',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SizedBox(
+              height: 44,
+              child: OutlinedButton(
+                onPressed: onReschedule,
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: const Color(0xFFF3F4F6),
+                  side:            const BorderSide(color: Color(0xFFCBD5E1)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: const Text('Reschedule',
+                    style: TextStyle(
+                        fontSize: 13, color: _primary, fontWeight: FontWeight.w600)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 44,
+            width:  44,
+            child: OutlinedButton(
+              onPressed: onCancel,
+              style: OutlinedButton.styleFrom(
+                backgroundColor: const Color(0xFFFFEBEE),
+                side:            const BorderSide(color: Color(0xFFFFCDD2)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: EdgeInsets.zero,
+              ),
+              child: const Icon(Icons.close_rounded,
+                  color: Color(0xFFE53935), size: 20),
+            ),
+          ),
+        ],
+      );
+}
+
+class _ViewDetailsButton extends StatelessWidget {
+  final VoidCallback onPressed;
+  const _ViewDetailsButton({required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width:  double.infinity,
+        height: 40,
+        child: OutlinedButton(
+          onPressed: onPressed,
+          style: OutlinedButton.styleFrom(
+            side:  BorderSide(color: Colors.grey.shade300),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+          child: const Text('View Details',
+              style: TextStyle(
+                  fontSize: 13, color: Colors.black87, fontWeight: FontWeight.w600)),
+        ),
+      );
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
+//  SHARED LIST HEADER
+// ─────────────────────────────────────────────────────────────────────────────
+
+Widget _listHeader(String text) => Container(
+      width:   double.infinity,
+      color:   Colors.white,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Text(
+        text,
+        style: TextStyle(
+          color:      Colors.grey.shade600,
+          fontSize:   13,
+          fontWeight: FontWeight.w500,
+        ),
+      ),
+    );
+
+// ═════════════════════════════════════════════════════════════════════════════
 //  EMPTY STATES
-// ─────────────────────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 
 class _EmptyShortlist extends StatelessWidget {
   const _EmptyShortlist();
 
   @override
-  Widget build(BuildContext context) => Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width:  80, height: 80,
-              decoration: const BoxDecoration(
-                  color: _primaryLight, shape: BoxShape.circle),
-              child: const Icon(Icons.favorite_border,
-                  size: 36, color: _primary),
-            ),
-            const SizedBox(height: 18),
-            const Text('No saved properties',
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            Text(
-              'Tap the heart on any listing to save it here.',
-              style: TextStyle(
-                  fontSize: 14, color: Colors.grey.shade500),
-            ),
-            const SizedBox(height: 24),
-          ],
-        ),
+  Widget build(BuildContext context) => const _EmptyState(
+        icon:     Icons.favorite_border,
+        title:    'No saved properties',
+        subtitle: 'Tap the heart on any listing to save it here.',
       );
 }
 
@@ -1392,48 +1298,68 @@ class _EmptyVisits extends StatelessWidget {
   const _EmptyVisits();
 
   @override
+  Widget build(BuildContext context) => _EmptyState(
+        icon:        Icons.calendar_today_outlined,
+        title:       'No visits scheduled',
+        subtitle:    'Schedule a visit from any property listing.',
+        actionLabel: 'Browse Properties',
+        onAction:    () => Navigator.pop(context),
+      );
+}
+
+class _EmptyState extends StatelessWidget {
+  final IconData      icon;
+  final String        title;
+  final String        subtitle;
+  final String?       actionLabel;
+  final VoidCallback? onAction;
+
+  const _EmptyState({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
   Widget build(BuildContext context) => Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width:  80, height: 80,
-              decoration: const BoxDecoration(
-                  color: _primaryLight, shape: BoxShape.circle),
-              child: const Icon(Icons.calendar_today_outlined,
-                  size: 36, color: _primary),
+              width:  80,
+              height: 80,
+              decoration: const BoxDecoration(color: _primaryLight, shape: BoxShape.circle),
+              child: Icon(icon, size: 36, color: _primary),
             ),
             const SizedBox(height: 18),
-            const Text('No visits scheduled',
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.bold)),
+            Text(title,
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
-            Text(
-              'Schedule a visit from any property listing.',
-              style: TextStyle(
-                  fontSize: 14, color: Colors.grey.shade500),
-            ),
-            const SizedBox(height: 24),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primary,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 28, vertical: 12),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
+            Text(subtitle,
+                style: TextStyle(fontSize: 14, color: Colors.grey.shade500)),
+            if (actionLabel != null && onAction != null) ...[
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: onAction,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _primary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                ),
+                child: Text(actionLabel!),
               ),
-              child: const Text('Browse Properties'),
-            ),
+            ],
           ],
         ),
       );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 //  LOADING / ERROR
-// ─────────────────────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 
 class _LoadingList extends StatelessWidget {
   const _LoadingList();
@@ -1453,9 +1379,9 @@ class _LoadingList extends StatelessWidget {
               Container(
                 width: 90,
                 decoration: BoxDecoration(
-                  color:        Colors.grey.shade200,
-                  borderRadius: const BorderRadius.horizontal(
-                      left: Radius.circular(16)),
+                  color: Colors.grey.shade200,
+                  borderRadius:
+                      const BorderRadius.horizontal(left: Radius.circular(16)),
                 ),
               ),
               const SizedBox(width: 12),
@@ -1464,11 +1390,11 @@ class _LoadingList extends StatelessWidget {
                   mainAxisAlignment:  MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _shimmer(width: 140, height: 14),
+                    _shimmer(140, 14),
                     const SizedBox(height: 8),
-                    _shimmer(width: 100, height: 12),
+                    _shimmer(100, 12),
                     const SizedBox(height: 8),
-                    _shimmer(width: 80,  height: 12),
+                    _shimmer(80, 12),
                   ],
                 ),
               ),
@@ -1477,10 +1403,9 @@ class _LoadingList extends StatelessWidget {
         ),
       );
 
-  Widget _shimmer({required double width, required double height}) =>
-      Container(
-        width:  width,
-        height: height,
+  Widget _shimmer(double w, double h) => Container(
+        width:  w,
+        height: h,
         decoration: BoxDecoration(
           color:        Colors.grey.shade200,
           borderRadius: BorderRadius.circular(6),
@@ -1502,23 +1427,68 @@ class _ErrorState extends StatelessWidget {
               const Text('😕', style: TextStyle(fontSize: 48)),
               const SizedBox(height: 12),
               const Text('Something went wrong',
-                  style: TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.bold)),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               Text(message,
-                  style: TextStyle(
-                      color: Colors.grey.shade500, fontSize: 13),
+                  style: TextStyle(color: Colors.grey.shade500, fontSize: 13),
                   textAlign: TextAlign.center),
               const SizedBox(height: 20),
               ElevatedButton(
                 onPressed: () => Navigator.pop(context),
                 style: ElevatedButton.styleFrom(
-                    backgroundColor: _primary,
-                    foregroundColor: Colors.white),
+                    backgroundColor: _primary, foregroundColor: Colors.white),
                 child: const Text('Go back'),
               ),
             ],
           ),
         ),
       );
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+//  VISIT PROVIDER
+// ═════════════════════════════════════════════════════════════════════════════
+
+final visitProvider =
+    AsyncNotifierProvider<VisitNotifier, List<dynamic>>(VisitNotifier.new);
+
+class VisitNotifier extends AsyncNotifier<List<dynamic>> {
+  @override
+  Future<List<dynamic>> build() => _fetch();
+
+  Future<List<dynamic>> _fetch() async {
+    final token = await _token();
+    if (token == null) return [];
+
+    final res = await http.get(
+      Uri.parse('${ApiConstants.baseUrl}/visit/my'),
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (res.statusCode == 200) {
+      final data = jsonDecode(res.body);
+      return data is List ? data : [];
+    }
+    return [];
+  }
+
+  Future<void> cancelVisit(int visitId) async {
+    final token = await _token();
+    if (token == null) return;
+
+    await http.patch(
+      Uri.parse('${ApiConstants.baseUrl}/visit/$visitId/cancel'),
+      headers: {
+        'Content-Type':  'application/json',
+        'Authorization': 'Bearer $token',
+      },
+    );
+    ref.invalidateSelf();
+  }
+
+  Future<String?> _token() async =>
+      (await SharedPreferences.getInstance()).getString('token');
 }

@@ -31,7 +31,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _isLoading = true;
   bool _isSending = false;
 
-  final String baseUrl = "http://10.128.3.103:5000";
+  final String baseUrl = "https://rentit-18-05.onrender.com";
 
   @override
   void initState() {

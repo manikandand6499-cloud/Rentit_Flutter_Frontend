@@ -16,7 +16,7 @@ import 'package:url_launcher/url_launcher.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────────────────────────────────────
-const String kBaseUrl      = 'http://10.128.3.103:5000';
+const String kBaseUrl      = "https://rentit-18-05.onrender.com";
 const int    kItemsPerPage = 8;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -523,55 +523,218 @@ class _CommercialPropertiesScreenState
     );
   }
 
-  // ── Sort Sheet ─────────────────────────────────────────────────────────────
-  void _openSortSheet() {
-    showModalBottomSheet(
-      context: context,
-      shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (_) {
-        const opts = {
-          'newest':     'Newest First',
-          'oldest':     'Oldest First',
-          'price-low':  'Price: Low → High',
-          'price-high': 'Price: High → Low',
-        };
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Sort By',
-                  style: TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w700, color: kText)),
-              const SizedBox(height: 12),
-              ...opts.entries.map((e) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Radio<String>(
-                      value:      e.key,
-                      groupValue: _sortBy,
-                      activeColor: kDark,
-                      onChanged: (v) {
-                        setState(() { _sortBy = v!; _page = 1; });
+// ── Sort Sheet ─────────────────────────────────────────────────────────────
+void _openSortSheet() {
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(28),
+      ),
+    ),
+    builder: (_) {
+      const opts = {
+        'relevance':  'Relevance',
+        'price-low':  'Price: Low to High',
+        'price-high': 'Price: High to Low',
+        'newest':     'Newest First',
+        'area':       'Area: Largest First',
+      };
+
+      String tempSort = _sortBy;
+
+      return StatefulBuilder(
+        builder: (context, setModalState) {
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+
+                  // Drag Handle
+                  Center(
+                    child: Container(
+                      width: 54,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFD8D4CF),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 22),
+
+                  // Header
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Sort Properties',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF13294B),
+                              ),
+                            ),
+                            SizedBox(height: 4),
+                            Text(
+                              'Choose how listings should appear',
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: Color(0xFF8A93A5),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+
+                      InkWell(
+                        onTap: () => Navigator.pop(context),
+                        borderRadius: BorderRadius.circular(30),
+                        child: Container(
+                          width: 46,
+                          height: 46,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFFF3F3F3),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            size: 24,
+                            color: Color(0xFF13294B),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // Sort Options
+                  ...opts.entries.map((e) {
+                    final selected = tempSort == e.key;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 14),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(18),
+                        onTap: () {
+                          setModalState(() {
+                            tempSort = e.key;
+                          });
+                        },
+                        child: Container(
+                          height: 57, // <-- Requested Height
+                          padding: const EdgeInsets.symmetric(horizontal: 18),
+                          decoration: BoxDecoration(
+                            color: selected
+                                ? Colors.white
+                                : const Color(0xFFF5F4F2),
+                            borderRadius: BorderRadius.circular(18),
+                            border: selected
+                                ? Border.all(
+                                    color: const Color(0xFF13294B),
+                                    width: 1.8,
+                                  )
+                                : null,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  e.value,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                    color: const Color(0xFF13294B),
+                                  ),
+                                ),
+                              ),
+
+                              selected
+                                  ? Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: const BoxDecoration(
+                                        color: Color(0xFF13294B),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: const Icon(
+                                        Icons.check,
+                                        color: Colors.white,
+                                        size: 20,
+                                      ),
+                                    )
+                                  : Container(
+                                      width: 30,
+                                      height: 30,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: Color(0xFFC8CDD6),
+                                          width: 2,
+                                        ),
+                                      ),
+                                    ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }),
+
+                  const SizedBox(height: 10),
+
+                  // Apply Button
+                  SizedBox(
+                    width: double.infinity,
+                    height: 58,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        setState(() {
+                          _sortBy = tempSort;
+                          _page = 1;
+                        });
+
                         Navigator.pop(context);
                       },
-                    ),
-                    title: Text(e.value,
+                      style: ElevatedButton.styleFrom(
+                        elevation: 0,
+                        backgroundColor: const Color(0xFF13294B),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(30),
+                        ),
+                      ),
+                      child: const Text(
+                        'Apply Sort',
                         style: TextStyle(
-                            fontSize:   14,
-                            fontWeight: _sortBy == e.key
-                                ? FontWeight.w700
-                                : FontWeight.w500,
-                            color: kText)),
-                  )),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+}
   // ── Quick Filter Dropdowns ────────────────────────────────────────────────
   void _openPropertyTypeDropdown() {
     showModalBottomSheet(
@@ -621,64 +784,201 @@ class _CommercialPropertiesScreenState
       ),
     );
   }
+Widget _dropdownSheet(
+  String title,
+  List<String> opts,
+  void Function(String) onPick,
+) {
+  String selected = opts.isNotEmpty ? opts.first : '';
 
-  Widget _dropdownSheet(
-    String title,
-    List<String> opts,
-    void Function(String) onPick,
-  ) {
-    return SafeArea(
-      child: DraggableScrollableSheet(
-        expand:          false,
-        initialChildSize: 0.65,
-        minChildSize:     0.4,
-        maxChildSize:     0.9,
-        builder: (context, scrollController) {
-          return Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Drag handle
-                Center(
-                  child: Container(
-                    width: 40, height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color:        Colors.grey.shade400,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
+  return StatefulBuilder(
+    builder: (context, setModalState) {
+      return SafeArea(
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.65,
+          minChildSize: 0.45,
+          maxChildSize: 0.90,
+          builder: (context, scrollController) {
+            return Container(
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(28),
                 ),
-                Text(title,
-                    style: const TextStyle(
-                        fontSize:   16,
-                        fontWeight: FontWeight.w700,
-                        color:      kText)),
-                const SizedBox(height: 12),
-                Expanded(
-                  child: ListView.builder(
-                    controller: scrollController,
-                    itemCount:  opts.length,
-                    itemBuilder: (_, i) => ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(opts[i],
-                          style: const TextStyle(fontSize: 14, color: kText)),
-                      onTap: () {
-                        onPick(opts[i]);
-                        Navigator.pop(context);
-                      },
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
 
+                    // Drag Handle
+                    Center(
+                      child: Container(
+                        width: 54,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFD8D4CF),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // Header
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF13294B),
+                            ),
+                          ),
+                        ),
+
+                        InkWell(
+                          onTap: () => Navigator.pop(context),
+                          borderRadius: BorderRadius.circular(30),
+                          child: Container(
+                            width: 46,
+                            height: 46,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFF3F3F3),
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.close,
+                              color: Color(0xFF13294B),
+                              size: 24,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    Expanded(
+                      child: ListView.builder(
+                        controller: scrollController,
+                        itemCount: opts.length,
+                        itemBuilder: (_, i) {
+                          final isSelected = selected == opts[i];
+
+                          return Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(18),
+                              onTap: () {
+                                setModalState(() {
+                                  selected = opts[i];
+                                });
+                              },
+                              child: Container(
+                                height: 57, // Requested height
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 18,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(18),
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? const Color(0xFF13294B)
+                                        : const Color(0xFFD9D9D9),
+                                    width: isSelected ? 1.6 : 1,
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        opts[i],
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w600,
+                                          color: Color(0xFF1A2B47),
+                                        ),
+                                      ),
+                                    ),
+
+                                    isSelected
+                                        ? Container(
+                                            width: 34,
+                                            height: 34,
+                                            decoration: const BoxDecoration(
+                                              color: Color(0xFF1A2B47),
+                                              shape: BoxShape.circle,
+                                            ),
+                                            child: const Icon(
+                                              Icons.check,
+                                              color: Colors.white,
+                                              size: 20,
+                                            ),
+                                          )
+                                        : Container(
+                                            width: 30,
+                                            height: 30,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              border: Border.all(
+                                                color: const Color(0xFFCFCFCF),
+                                                width: 2,
+                                              ),
+                                            ),
+                                          ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    const SizedBox(height: 8),
+
+                    // Apply Button
+                    SizedBox(
+                      width: double.infinity,
+                      height: 58,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          onPick(selected);
+                          Navigator.pop(context);
+                        },
+                        style: ElevatedButton.styleFrom(
+                          elevation: 0,
+                          backgroundColor: const Color(0xFF13294B),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(30),
+                          ),
+                        ),
+                        child: const Text(
+                          'Apply',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      );
+    },
+  );
+}
   // ═══════════════════════════════════ BUILD ════════════════════════════════
 
   @override

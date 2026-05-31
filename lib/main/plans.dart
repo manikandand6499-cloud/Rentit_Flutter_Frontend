@@ -31,7 +31,7 @@ const Color kOrange = Color(0xFFEA580C);
 const Color kOrangeTint = Color(0xFFFFF7ED);
 const Color kRed = Color(0xFFDC2626);
 
-const String _kBase = 'http://10.128.3.103:5000';
+const String _kBase = "https://rentit-18-05.onrender.com";
 
 // ── Plan data ─────────────────────────────────────────────────────────────────
 class _Plan {

@@ -19,7 +19,7 @@ class _FlatmatePropertyDetailsScreenState
 
   // ───────────────── CONFIG ─────────────────
 
-  final String baseUrl = "http://10.128.3.103:5000";
+  final String baseUrl = "https://rentit-18-05.onrender.com";
 
   bool loading = false;
 
@@ -178,6 +178,51 @@ class _FlatmatePropertyDetailsScreenState
   // No re-reads, no shadowing, no conditional token logic.
 
   Future<void> saveFlatmateDetails() async {
+     if (roomType == null) {
+    _showMsg("Please select room type");
+    return;
+  }
+
+  if (tenantType == null) {
+    _showMsg("Please select tenant type");
+    return;
+  }
+
+  if (apartmentType == null) {
+    _showMsg("Please select apartment type");
+    return;
+  }
+
+  if (apartmentType == "Gated Community Villa" &&
+      apartmentNameController.text.trim().isEmpty) {
+    _showMsg("Please enter apartment name");
+    return;
+  }
+
+  if (bhkType == null) {
+    _showMsg("Please select BHK type");
+    return;
+  }
+
+  if (builtUpAreaController.text.trim().isEmpty) {
+    _showMsg("Please enter property size");
+    return;
+  }
+
+  if (propertyAge == null) {
+    _showMsg("Please select property age");
+    return;
+  }
+
+  if (floor == null) {
+    _showMsg("Please select floor");
+    return;
+  }
+
+  if (totalFloor == null) {
+    _showMsg("Please select total floor");
+    return;
+  }
     if (!mounted) return;
     setState(() => loading = true);
 
@@ -260,9 +305,9 @@ class _FlatmatePropertyDetailsScreenState
 
         // Clear id so the next open is in create mode
         await prefs.setInt(
-  "flatmateId",
-  data["id"] ?? flatmateId!,
-);
+          "flatmateId",
+          data["id"] ?? flatmateId,
+        );
 
         if (!mounted) return;
 
@@ -300,301 +345,642 @@ class _FlatmatePropertyDetailsScreenState
     );
   }
 
-  Widget buildDropdown({
+  // ─────────────────────────────────────────────────────────────────────────
+  //  UI DESIGN SYSTEM — matches the reference image exactly
+  //
+  //  Colors:
+  //    • Page bg          : #F2F2F7  (iOS system grouped background)
+  //    • Card bg          : #FFFFFF
+  //    • Card border      : #E5E5EA
+  //    • Label text       : #8E8E93  (uppercase, 11 sp, ls 0.6)
+  //    • Value / hint     : #1C1C1E / #C7C7CC
+  //    • Chevron / icons  : #8E8E93
+  //    • Progress filled  : #1C1C1E
+  //    • Save button      : #1C1C1E
+  // ─────────────────────────────────────────────────────────────────────────
+
+  static const Color _pageBg        = Color(0xFFF2F2F7);
+  static const Color _cardBg        = Color(0xFFFFFFFF);
+  static const Color _cardBorder    = Color(0xFFE5E5EA);
+  static const Color _labelColor    = Color(0xFF8E8E93);
+  static const Color _valueColor    = Color(0xFF1C1C1E);
+  static const Color _hintColor     = Color(0xFFC7C7CC);
+  static const Color _iconColor     = Color(0xFF8E8E93);
+  static const Color _primaryDark   = Color(0xFF1C1C1E);
+
+  // ── Card wrapper ──────────────────────────────────────────────────────────
+  Widget _card({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: _cardBg,
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: _cardBorder, width: 1),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      child: child,
+    );
+  }
+
+  // ── UPPERCASE section label inside card ──────────────────────────────────
+  Widget _cardLabel(String text) {
+    return Text(
+      text,
+      style: const TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.6,
+        color: _labelColor,
+        height: 1,
+      ),
+    );
+  }
+
+  // ── Dropdown field row (icon + hint/value + chevron) ─────────────────────
+  //
+  // Renders identically to the cards in the image:
+  //   [prefix icon]  hint / selected value          [chevron ▾]
+  //
+  Widget _dropdownField({
     required String hint,
     required String? value,
     required List<String> items,
-    required Function(String?) onChanged,
+    required ValueChanged<String?> onChanged,
+    IconData? prefixIcon,
   }) {
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          isExpanded: true,
-          value: value,
-          hint: Text(
-            hint,
-            style: TextStyle(
-              color: Colors.grey.shade500,
-              fontSize: 15,
-            ),
-          ),
-          icon: const Icon(Icons.keyboard_arrow_down),
-          items: items.map((String item) {
-            return DropdownMenuItem<String>(
-              value: item,
-              child: Text(item),
-            );
-          }).toList(),
-          onChanged: onChanged,
+    return DropdownButtonHideUnderline(
+      child: DropdownButton<String>(
+        isExpanded: true,
+        value: value,
+        hint: _hintRow(hint, prefixIcon),
+        selectedItemBuilder: (_) => items
+            .map(
+              (e) => _selectedRow(e, prefixIcon),
+            )
+            .toList(),
+        icon: const Icon(
+          Icons.keyboard_arrow_down_rounded,
+          color: _iconColor,
+          size: 20,
         ),
-      ),
-    );
-  }
-
-  Widget buildLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        text,
+        dropdownColor: _cardBg,
+        borderRadius: BorderRadius.circular(13),
         style: const TextStyle(
+          color: _valueColor,
           fontSize: 15,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w400,
         ),
+        items: items
+            .map(
+              (e) => DropdownMenuItem<String>(
+                value: e,
+                child: Text(e),
+              ),
+            )
+            .toList(),
+        onChanged: onChanged,
       ),
     );
   }
 
-  Widget buildRadioOption({
-    required String title,
-    required String value,
-    required String? groupValue,
-    required Function(String?) onChanged,
-  }) {
+  Widget _hintRow(String hint, IconData? icon) {
     return Row(
       children: [
-        Radio<String>(
-          value: value,
-          groupValue: groupValue,
-          activeColor: Colors.red,
-          onChanged: onChanged,
-        ),
+        if (icon != null) ...[
+          Icon(icon, size: 17, color: _hintColor),
+          const SizedBox(width: 8),
+        ],
         Text(
-          title,
-          style: const TextStyle(fontSize: 15),
+          hint,
+          style: const TextStyle(
+            color: _hintColor,
+            fontSize: 15,
+            fontWeight: FontWeight.w400,
+          ),
         ),
       ],
     );
   }
 
-  // ───────────────── UI ─────────────────
+  Widget _selectedRow(String value, IconData? icon) {
+    return Row(
+      children: [
+        if (icon != null) ...[
+          Icon(icon, size: 17, color: _iconColor),
+          const SizedBox(width: 8),
+        ],
+        Text(
+          value,
+          style: const TextStyle(
+            color: _valueColor,
+            fontSize: 15,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── Full labeled dropdown card ────────────────────────────────────────────
+  Widget _dropdownCard({
+    required String label,
+    required String hint,
+    required String? value,
+    required List<String> items,
+    required ValueChanged<String?> onChanged,
+    IconData? prefixIcon,
+  }) {
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _cardLabel(label),
+          const SizedBox(height: 9),
+          _dropdownField(
+            hint: hint,
+            value: value,
+            items: items,
+            onChanged: onChanged,
+            prefixIcon: prefixIcon,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Text input card ────────────────────────────────────────────────────────
+  Widget _textInputCard({
+    required String label,
+    required String hint,
+    required TextEditingController controller,
+    TextInputType keyboardType = TextInputType.text,
+    IconData? prefixIcon,
+  }) {
+    return _card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _cardLabel(label),
+          const SizedBox(height: 9),
+          Row(
+            children: [
+              if (prefixIcon != null) ...[
+                Icon(prefixIcon, size: 17, color: _hintColor),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  keyboardType: keyboardType,
+                  style: const TextStyle(
+                    color: _valueColor,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w400,
+                  ),
+                  cursorColor: _primaryDark,
+                  decoration: InputDecoration(
+                    isCollapsed: true,
+                    border: InputBorder.none,
+                    hintText: hint,
+                    hintStyle: const TextStyle(
+                      color: _hintColor,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── AppBar ─────────────────────────────────────────────────────────────────
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: _pageBg,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: true,
+      // Circular back button
+      leading: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: GestureDetector(
+          onTap: () => Navigator.of(context).maybePop(),
+          child: Container(
+            decoration: BoxDecoration(
+              color: _cardBg,
+              shape: BoxShape.circle,
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x12000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
+            ),
+            child: const Icon(
+              Icons.chevron_left_rounded,
+              color: _primaryDark,
+              size: 24,
+            ),
+          ),
+        ),
+      ),
+      title: Text(
+        isEditMode ? 'Edit Property Details' : 'Property details',
+        style: const TextStyle(
+          color: _primaryDark,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
+        ),
+      ),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 16),
+          child: Center(
+            child: Text(
+              '2/7',
+              style: TextStyle(
+                color: _primaryDark.withOpacity(0.45),
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── 7-step progress strip ──────────────────────────────────────────────────
+  Widget _buildProgressBar() {
+    const int totalSteps    = 7;
+    const int completedStep = 2; // page is step 2
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 0),
+      child: Row(
+        children: List.generate(totalSteps, (i) {
+          final bool done = i < completedStep;
+          return Expanded(
+            child: Container(
+              height: 3,
+              margin: EdgeInsets.only(right: i < totalSteps - 1 ? 2 : 0),
+              decoration: BoxDecoration(
+                color: done ? _primaryDark : const Color(0xFFE5E5EA),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  // ── Bottom Save / Update button ────────────────────────────────────────────
+  Widget _buildSaveButton() {
+    return Container(
+      color: _cardBg,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        MediaQuery.of(context).padding.bottom + 12,
+      ),
+      child: SizedBox(
+        width: double.infinity,
+        height: 54,
+        child: ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _primaryDark,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          onPressed: loading ? null : saveFlatmateDetails,
+          child: loading
+    ? const SizedBox(
+        width: 22,
+        height: 22,
+        child: CircularProgressIndicator(
+          color: Colors.white,
+          strokeWidth: 2.5,
+        ),
+      )
+    : const Text(
+        "Save and Continue",
+        style: TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.2,
+        ),
+      ),
+        ),
+      ),
+    );
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  //  BUILD
+  // ─────────────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: Colors.white,
-        centerTitle: true,
-        title: Text(
-          isEditMode ? 'Edit Flatmate Details' : 'Flatmate Property Details',
-          style: const TextStyle(
-            color: Colors.black,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        iconTheme: const IconThemeData(color: Colors.black),
-      ),
+      backgroundColor: _pageBg,
+      appBar: _buildAppBar(),
       body: loading && isEditMode
           // Full-screen loader only during the initial data fetch in edit mode
           ? const Center(
-              child: CircularProgressIndicator(color: Colors.red),
+              child: CircularProgressIndicator(color: _primaryDark),
             )
-          : SingleChildScrollView(
-              child: Container(
-                width: double.infinity,
-                color: Colors.white,
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+          : Column(
+              children: [
 
-                    Text(
-                      isEditMode
-                          ? 'Edit Property Details'
-                          : 'Property Details',
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+                // ── Progress strip directly below app bar ──────────────
+                _buildProgressBar(),
 
-                    const SizedBox(height: 30),
-
-                    // ── APARTMENT TYPE ───────────────────────────────────────
-                    buildLabel("Apartment Type*"),
-                    buildDropdown(
-                      hint: "Select",
-                      value: apartmentType,
-                      items: apartmentTypes,
-                      onChanged: (value) {
-                        setState(() {
-                          apartmentType = value;
-                          if (value != 'Gated Community Villa') {
-                            apartmentNameController.clear();
-                          }
-                        });
-                      },
-                    ),
-
-                    // ── APARTMENT NAME (Gated Community Villa only) ──────────
-                    if (apartmentType == 'Gated Community Villa') ...[
-                      const SizedBox(height: 20),
-                      buildLabel("Apartment Name*"),
-                      TextField(
-                        controller: apartmentNameController,
-                        decoration: const InputDecoration(
-                          border: OutlineInputBorder(),
-                          hintText: "Enter Apartment Name",
-                        ),
-                      ),
-                    ],
-
-                    const SizedBox(height: 20),
-
-                    // ── BHK TYPE ─────────────────────────────────────────────
-                    buildLabel("BHK Type*"),
-                    buildDropdown(
-                      hint: "Select",
-                      value: bhkType,
-                      items: bhkTypes,
-                      onChanged: (value) =>
-                          setState(() => bhkType = value),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // ── FLOOR ────────────────────────────────────────────────
-                    buildLabel("Floor*"),
-                    buildDropdown(
-                      hint: "Select",
-                      value: floor,
-                      items: floors,
-                      onChanged: (value) =>
-                          setState(() => floor = value),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // ── TOTAL FLOOR ──────────────────────────────────────────
-                    buildLabel("Total Floor*"),
-                    buildDropdown(
-                      hint: "Select",
-                      value: totalFloor,
-                      items: floors,
-                      onChanged: (value) =>
-                          setState(() => totalFloor = value),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // ── ROOM TYPE ────────────────────────────────────────────
-                    buildLabel("Room Type*"),
-                    Row(
+                // ── Scrollable form ────────────────────────────────────
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        buildRadioOption(
-                          title: "Single Room",
-                          value: "Single Room",
-                          groupValue: roomType,
-                          onChanged: (value) =>
-                              setState(() => roomType = value),
+
+                        // ── ROOM TYPE ─────────────────────────────────
+                        _dropdownCard(
+                          label: "ROOM TYPE*",
+                          hint: "Select room type",
+                          value: roomType,
+                          items: const ["Single Room", "Shared Room"],
+                          onChanged: (v) => setState(() => roomType = v),
                         ),
-                        buildRadioOption(
-                          title: "Shared Room",
-                          value: "Shared Room",
-                          groupValue: roomType,
-                          onChanged: (value) =>
-                              setState(() => roomType = value),
+
+                        const SizedBox(height: 12),
+
+                        // ── TENANT TYPE ───────────────────────────────
+                        _dropdownCard(
+                          label: "TENANT TYPE*",
+                          hint: "Select tenant type",
+                          value: tenantType,
+                          items: const ["Male", "Female", "Any"],
+                          onChanged: (v) =>
+                              setState(() => tenantType = v),
                         ),
-                      ],
-                    ),
 
-                    const SizedBox(height: 20),
+                        const SizedBox(height: 12),
 
-                    // ── TENANT TYPE ──────────────────────────────────────────
-                    buildLabel("Tenant Type*"),
-                    Row(
-                      children: [
-                        buildRadioOption(
-                          title: "Male",
-                          value: "Male",
-                          groupValue: tenantType,
-                          onChanged: (value) =>
-                              setState(() => tenantType = value),
+                        // ── APARTMENT TYPE ────────────────────────────
+                        _dropdownCard(
+                          label: "APARTMENT TYPE*",
+                          hint: "Select apartment type",
+                          value: apartmentType,
+                          items: apartmentTypes,
+                          prefixIcon: Icons.home_outlined,
+                          onChanged: (value) {
+                            setState(() {
+                              apartmentType = value;
+                              if (value != 'Gated Community Villa') {
+                                apartmentNameController.clear();
+                              }
+                            });
+                          },
                         ),
-                        buildRadioOption(
-                          title: "Female",
-                          value: "Female",
-                          groupValue: tenantType,
-                          onChanged: (value) =>
-                              setState(() => tenantType = value),
+
+                        // ── APARTMENT NAME (Gated Community Villa only)
+                        if (apartmentType == 'Gated Community Villa') ...[
+                          const SizedBox(height: 12),
+                          _textInputCard(
+                            label: "APARTMENT NAME*",
+                            hint: "Enter apartment name",
+                            controller: apartmentNameController,
+                          ),
+                        ],
+
+                        const SizedBox(height: 12),
+
+                        // ── BHK TYPE ──────────────────────────────────
+                        _dropdownCard(
+                          label: "BHK TYPE*",
+                          hint: "Select BHK type",
+                          value: bhkType,
+                          items: bhkTypes,
+                          onChanged: (v) => setState(() => bhkType = v),
                         ),
-                      ],
-                    ),
 
-                    const SizedBox(height: 20),
+                        const SizedBox(height: 12),
 
-                    // ── PROPERTY AGE ─────────────────────────────────────────
-                    buildLabel("Property Age*"),
-                    buildDropdown(
-                      hint: "Select",
-                      value: propertyAge,
-                      items: propertyAges,
-                      onChanged: (value) =>
-                          setState(() => propertyAge = value),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // ── FACING ───────────────────────────────────────────────
-                    buildLabel("Facing"),
-                    buildDropdown(
-                      hint: "Select",
-                      value: facing,
-                      items: facings,
-                      onChanged: (value) =>
-                          setState(() => facing = value),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    // ── BUILT UP AREA ────────────────────────────────────────
-                    buildLabel("Built Up Area"),
-                    TextField(
-                      controller: builtUpAreaController,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
-                        hintText: "Enter Built Up Area",
-                      ),
-                    ),
-
-                    const SizedBox(height: 40),
-
-                    // ── SAVE / UPDATE BUTTON ─────────────────────────────────
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.red,
+                        // ── PROPERTY SIZE ─────────────────────────────
+                        _textInputCard(
+                          label: "PROPERTY SIZE*",
+                          hint: "Built Up Area(Sq. Ft.)",
+                          controller: builtUpAreaController,
+                          keyboardType: TextInputType.number,
+                          prefixIcon: Icons.description_outlined,
                         ),
-                        onPressed: loading ? null : saveFlatmateDetails,
-                        child: loading
-                            ? const CircularProgressIndicator(
-                                color: Colors.white,
-                              )
-                            : Text(
-                                isEditMode
-                                    ? "Update & Continue"
-                                    : "Save & Continue",
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
+
+                        const SizedBox(height: 12),
+
+                        // ── FACING ────────────────────────────────────
+                        _dropdownCard(
+                          label: "FACING",
+                          hint: "Select",
+                          value: facing,
+                          items: facings,
+                          prefixIcon: Icons.radio_button_unchecked_rounded,
+                          onChanged: (v) => setState(() => facing = v),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // ── PROPERTY AGE ──────────────────────────────
+                        _dropdownCard(
+                          label: "PROPERTY AGE*",
+                          hint: "Select Property Age",
+                          value: propertyAge,
+                          items: propertyAges,
+                          prefixIcon: Icons.star_border_rounded,
+                          onChanged: (v) =>
+                              setState(() => propertyAge = v),
+                        ),
+
+                        const SizedBox(height: 12),
+
+                        // ── FLOOR + TOTAL FLOOR (side-by-side) ─────────
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+
+                            // FLOOR
+                            Expanded(
+                              child: _card(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // icon + label row
+                                    Row(
+                                      children: const [
+                                        Icon(
+                                          Icons.table_rows_outlined,
+                                          size: 12,
+                                          color: _labelColor,
+                                        ),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          "FLOOR*",
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 0.6,
+                                            color: _labelColor,
+                                            height: 1,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 9),
+                                    DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        isExpanded: true,
+                                        value: floor,
+                                        hint: const Text(
+                                          "Select",
+                                          style: TextStyle(
+                                            color: _hintColor,
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          color: _iconColor,
+                                          size: 20,
+                                        ),
+                                        dropdownColor: _cardBg,
+                                        borderRadius:
+                                            BorderRadius.circular(13),
+                                        style: const TextStyle(
+                                          color: _valueColor,
+                                          fontSize: 15,
+                                        ),
+                                        items: floors
+                                            .map(
+                                              (e) => DropdownMenuItem(
+                                                value: e,
+                                                child: Text(e),
+                                              ),
+                                            )
+                                            .toList(),
+                                        onChanged: (v) =>
+                                            setState(() => floor = v),
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                      ),
-                    ),
+                            ),
 
-                  ],
+                            const SizedBox(width: 12),
+
+                            // TOTAL FLOOR
+                            Expanded(
+                              child: _card(
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // icon + label row
+                                    Row(
+                                      children: const [
+                                        Icon(
+                                          Icons.table_rows_outlined,
+                                          size: 12,
+                                          color: _labelColor,
+                                        ),
+                                        SizedBox(width: 4),
+                                        Text(
+                                          "TOTAL FLOOR*",
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w600,
+                                            letterSpacing: 0.6,
+                                            color: _labelColor,
+                                            height: 1,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 9),
+                                    DropdownButtonHideUnderline(
+                                      child: DropdownButton<String>(
+                                        isExpanded: true,
+                                        value: totalFloor,
+                                        hint: const Text(
+                                          "Select",
+                                          style: TextStyle(
+                                            color: _hintColor,
+                                            fontSize: 15,
+                                          ),
+                                        ),
+                                        icon: const Icon(
+                                          Icons.keyboard_arrow_down_rounded,
+                                          color: _iconColor,
+                                          size: 20,
+                                        ),
+                                        dropdownColor: _cardBg,
+                                        borderRadius:
+                                            BorderRadius.circular(13),
+                                        style: const TextStyle(
+                                          color: _valueColor,
+                                          fontSize: 15,
+                                        ),
+                                        items: floors
+                                            .map(
+                                              (e) => DropdownMenuItem(
+                                                value: e,
+                                                child: Text(e),
+                                              ),
+                                            )
+                                            .toList(),
+                                        onChanged: (v) =>
+                                            setState(() => totalFloor = v),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+
+                          ],
+                        ),
+
+                        const SizedBox(height: 32),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
+
+                // ── Sticky Save / Update button ────────────────────────
+                _buildSaveButton(),
+              ],
             ),
     );
   }

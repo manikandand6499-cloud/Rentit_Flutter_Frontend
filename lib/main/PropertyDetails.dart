@@ -63,7 +63,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
   late AnimationController _fadeCtrl;
   late Animation<double> _fadeAnim;
 
-  static const _base = "http://10.128.3.103:5000";
+  static const _base = "https://rentit-18-05.onrender.com";
 
   @override
   void initState() {

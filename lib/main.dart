@@ -156,8 +156,22 @@ class MainApp extends StatelessWidget {
           );
         },
 
-        '/apartmentRentalDetails': (_) =>
-            const ApartmentRentalDetailsScreen(),
+       '/apartmentRentalDetails': (context) {
+  final args = ModalRoute.of(context)?.settings.arguments
+      as Map<String, dynamic>?;
+
+  final apartmentId = args?['apartmentId'] as int?;
+
+  if (apartmentId == null) {
+    return const _MissingArgumentScreen(
+      message: 'Apartment ID is missing',
+    );
+  }
+
+  return ApartmentRentalDetailsScreen(
+    apartmentId: apartmentId,
+  );
+},
 
         '/apartmentlocationdetails': (context) {
           final args = ModalRoute.of(context)?.settings.arguments
@@ -171,8 +185,22 @@ class MainApp extends StatelessWidget {
           );
         },
 
-        '/apartmentAmenities': (_) =>
-            const ApartmentAmenitiesScreen(),
+      '/apartmentAmenities': (context) {
+  final args = ModalRoute.of(context)?.settings.arguments
+      as Map<String, dynamic>?;
+
+  final apartmentId = args?['apartmentId'] as int?;
+
+  if (apartmentId == null) {
+    return const _MissingArgumentScreen(
+      message: 'Apartment ID is missing',
+    );
+  }
+
+  return ApartmentAmenitiesScreen(
+    apartmentId: apartmentId,
+  );
+},
 
         '/apartmentphotos': (_) =>
             const ApartmentPhotosScreen(),

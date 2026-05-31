@@ -1067,7 +1067,7 @@ class _FiltersWidgetState extends State<_FiltersWidget> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Parking',
+              'Parkin..g',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w700,

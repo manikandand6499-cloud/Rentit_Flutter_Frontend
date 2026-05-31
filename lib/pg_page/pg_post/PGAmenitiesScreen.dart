@@ -6,6 +6,16 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+// ── Design Tokens (consistent with CommercialContact) ──────────────────────
+const Color kScaffoldBg   = Color(0xFFF4F6F9);
+const Color kCardBg        = Colors.white;
+const Color kPrimaryText   = Color(0xFF1A2332);
+const Color kSecondaryText = Color(0xFF8A97A8);
+const Color kBorderColor   = Color(0xFFE4E9F0);
+const Color kAccentBlue    = Color(0xFF2C3E50);
+const Color kInputBg       = Color(0xFFF8FAFC);
+const Color kLabelText     = Color(0xFF8A97A8);
+
 class PGAmenitiesScreen extends StatefulWidget {
   const PGAmenitiesScreen({super.key});
 
@@ -14,8 +24,9 @@ class PGAmenitiesScreen extends StatefulWidget {
 }
 
 class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
-  final String API_BASE = "http://10.128.3.103:5000";
+  final String API_BASE = "https://rentit-18-05.onrender.com";
 
+  // ── State ────────────────────────────────────────────────────────────────
   String parking = "";
   bool foodIncluded = false;
 
@@ -57,7 +68,7 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
 
   final Map<String, String> amenityLabels = {
     "laundry": "Laundry",
-    "roomCleaning": "Room cleaning",
+    "roomCleaning": "Room Cleaning",
     "wifi": "Wifi",
     "commonTV": "Common TV",
     "lift": "Lift",
@@ -70,24 +81,24 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
       TextEditingController();
   bool loading = false;
 
-  // ── Steps ─────────────────────────────────
-  final int currentStep = 4;
+  // ── Steps ──────────────────────────────────────────────────────────────────
+  final int currentStep = 4; // 5/7 → index 4
 
-  final List<String> stepLabels = [
-    "Room Details",
-    "Property details",
-    "Locality details",
-    "Amenities",
-    "Photos",
-    "Contact",
-    "Verify",
+  final List<Map<String, dynamic>> steps1 = [
+    {"label": "Basic", "index": 0},
+    {"label": "Property details", "index": 1},
+    {"label": "Amenities", "index": 2},
+    {"label": "Price details", "index": 3},
+    {"label": "Photos", "index": 4},
+    {"label": "Contact", "index": 5},
+    {"label": "Verify", "index": 6},
   ];
 
-  // ── Lifecycle ─────────────────────────────
+  // ── Lifecycle ──────────────────────────────────────────────────────────────
   @override
   void initState() {
     super.initState();
-    loadExistingData(); // ✅ Correctly inside State class
+    loadExistingData();
   }
 
   @override
@@ -96,7 +107,7 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
     super.dispose();
   }
 
-  // ── API: Load existing data ───────────────
+  // ── API: Load existing data ────────────────────────────────────────────────
   Future<void> loadExistingData() async {
     final prefs = await SharedPreferences.getInstance();
     final propertyId = prefs.getInt("propertyId");
@@ -121,10 +132,7 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
         final data = jsonDecode(res.body);
 
         setState(() {
-          // ✅ Parking
           parking = data["parking"] ?? "";
-
-          // ✅ Food
           foodIncluded = data["foodIncluded"] ?? false;
 
           if (data["foodType"] != null) {
@@ -133,14 +141,12 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
             foodType["dinner"] = data["foodType"]["dinner"] ?? false;
           }
 
-          // ✅ Amenities
           if (data["pgAmenities"] != null) {
             amenities.forEach((key, _) {
               amenities[key] = data["pgAmenities"][key] ?? false;
             });
           }
 
-          // ✅ Restrictions
           if (data["restrictions"] != null) {
             restrictions["smoking"] = data["restrictions"]["smoking"] ?? false;
             restrictions["drinking"] =
@@ -153,7 +159,6 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
                 data["restrictions"]["loudMusic"] ?? false;
           }
 
-          // ✅ Description
           propertyDescriptionController.text =
               data["propertyDescription"] ?? "";
         });
@@ -165,20 +170,14 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
     }
   }
 
-  // ── API: Save & Navigate ──────────────────
+  // ── API: Save & Navigate ───────────────────────────────────────────────────
   Future<void> handleNext() async {
     final prefs = await SharedPreferences.getInstance();
     final propertyId = prefs.getInt("propertyId");
     final token = prefs.getString("token");
 
-    if (token == null) {
-      debugPrint("❌ token missing");
-      return;
-    }
-    if (propertyId == null) {
-      debugPrint("❌ propertyId missing");
-      return;
-    }
+    if (token == null) { debugPrint("❌ token missing"); return; }
+    if (propertyId == null) { debugPrint("❌ propertyId missing"); return; }
 
     try {
       setState(() => loading = true);
@@ -230,377 +229,279 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
       if (response.statusCode == 200) {
         Navigator.pushNamed(context, "/pgPhotos");
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text("Save failed: ${response.statusCode}")),
-        );
+        _showSnack("Save failed: ${response.statusCode}");
       }
     } catch (e) {
       debugPrint("❌ handleNext error: $e");
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text("Error saving")));
-      }
+      if (mounted) _showSnack("Error saving");
     } finally {
       if (mounted) setState(() => loading = false);
     }
   }
 
-  final List<Map<String, dynamic>> steps1 = [
-    {"label": "Basic", "index": 0},
-    {"label": "Property details", "index": 1},
-    {"label": "Amenities", "index": 2},
-    {"label": "Price details", "index": 3},
-    {"label": "Photos", "index": 4},
-    {"label": "Contact", "index": 5},
-    {"label": "Verify", "index": 6},
-  ];
-
-  // ── Progress Card ─────────────────────────────────────────────────────────
-  Widget _progressBar() {
-    final totalSteps = steps1.length;
-    final current = currentStep + 1;
-    final pct = currentStep == 0 ? 0.0 : currentStep / (totalSteps - 1);
-
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Color(0xffffffff),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            /// 🔹 Top Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                /// LEFT TEXT
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "PROGRESS",
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Color(0xff3D4947),
-                        letterSpacing: 1,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Text(
-                          "${(pct * 100).round()}%",
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xff2f4253),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "Completed",
-                          style: TextStyle(fontSize: 14, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                /// RIGHT CIRCLE INDICATOR
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: pct,
-                        strokeWidth: 5,
-                        backgroundColor: const Color(0xffe5e7eb),
-                        color: const Color(0xff2f4253),
-                      ),
-                      Text(
-                        "$current/$totalSteps",
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+  // ── Helpers ───────────────────────────────────────────────────────────────
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg, style: const TextStyle(color: Colors.white)),
+        backgroundColor: kAccentBlue,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
 
-  // ── Step Pills ────────────────────────────
-  Widget _stepPills() {
-    final visibleSteps = [
-      "Room Details",
-      "Locality details",
-      "Amenities",
-      "Photos",
-      "Contact",
-    ];
-    const activeIndex = 2; // "Amenities"
+  // ═══════════════════════════════════════════════════════════════════════════
+  // UI HELPERS
+  // ═══════════════════════════════════════════════════════════════════════════
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+  /// Segmented progress bar — 5/7 filled
+  Widget _progressBar() {
+    const total   = 7;
+    const current = 5;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
       child: Row(
-        children: visibleSteps.asMap().entries.map((entry) {
-          final i = entry.key;
-          final label = entry.value;
-          final isCurrent = i == activeIndex;
-          final isCompleted = i < activeIndex;
-
-          Color bg;
-          Color fg;
-          BorderSide border;
-
-          if (isCurrent) {
-            bg = const Color(0xff2f4253);
-            fg = Colors.white;
-            border = BorderSide.none;
-          } else if (isCompleted) {
-            bg = const Color(0xffe6f4f1);
-            fg = const Color(0xff2f4253);
-            border = const BorderSide(color: Color(0xff2f4253), width: 1);
-          } else {
-            bg = Colors.grey.shade100;
-            fg = Colors.grey.shade500;
-            border = BorderSide(color: Colors.grey.shade300, width: 1);
-          }
-
-          return Container(
-            margin: const EdgeInsets.only(right: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.fromBorderSide(border),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isCompleted) ...[
-                  const Icon(
-                    Icons.check_circle,
-                    size: 13,
-                    color: Color(0xff2f4253),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 12,
-                    fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ],
+        children: List.generate(total, (i) {
+          final active = i < current;
+          return Expanded(
+            child: Container(
+              margin: EdgeInsets.only(right: i < total - 1 ? 4 : 0),
+              height: 4,
+              decoration: BoxDecoration(
+                color: active ? kAccentBlue : kBorderColor,
+                borderRadius: BorderRadius.circular(4),
+              ),
             ),
           );
-        }).toList(),
+        }),
       ),
     );
   }
 
-  // ── Section Label ─────────────────────────
-  Widget _sectionLabel(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Text(
-      text,
-      style: const TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 14,
-        color: Colors.black87,
+  /// Card wrapper
+  Widget _card({required Widget child, EdgeInsets? padding}) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: padding ?? const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      decoration: BoxDecoration(
+        color: kCardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kBorderColor, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
-    ),
-  );
+      child: child,
+    );
+  }
 
-  // ── Checkbox Row Item ─────────────────────
+  /// Uppercase section label
+  Widget _label(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Text(
+        text.toUpperCase(),
+        style: const TextStyle(
+          color: kLabelText,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+
+  /// Checkbox row item — styled to match design tokens
   Widget _checkItem(String label, bool value, Function(bool) onChanged) {
     return GestureDetector(
       onTap: () => onChanged(!value),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SizedBox(
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
             width: 20,
             height: 20,
-            child: Checkbox(
-              value: value,
-              onChanged: (v) => onChanged(v!),
-              activeColor: const Color(0xff2f4253),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: value ? kAccentBlue : kBorderColor,
+                width: 1.5,
               ),
-              side: BorderSide(color: Colors.grey.shade400),
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              visualDensity: VisualDensity.compact,
+              color: value ? kAccentBlue : kInputBg,
             ),
+            child: value
+                ? const Icon(Icons.check, size: 13, color: Colors.white)
+                : null,
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 8),
           Text(
             label,
-            style: const TextStyle(fontSize: 13, color: Colors.black87),
+            style: TextStyle(
+              fontSize: 14,
+              color: value ? kPrimaryText : kSecondaryText,
+              fontWeight: value ? FontWeight.w600 : FontWeight.w400,
+            ),
           ),
         ],
       ),
     );
   }
 
-  // ── Parking Dropdown ──────────────────────
+  /// Parking Dropdown — restyled to match design tokens
   Widget _parkingDropdown() {
     final items = ["Bike", "Car", "Both", "None"];
 
-    return DropdownButtonFormField2<String>(
-      value: parking.isEmpty ? null : parking,
-      isExpanded: true,
-
-      decoration: InputDecoration(
-        labelText: "Parking",
-        labelStyle: const TextStyle(fontSize: 13, color: Color(0xff6B7280)),
-        filled: true,
-        fillColor: const Color(0xffF9FAFB),
-
-        prefixIcon: const Icon(
-          Icons.local_parking_outlined,
-          size: 20,
-          color: Color(0xff6B7280),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      child: DropdownButtonFormField2<String>(
+        value: parking.isEmpty ? null : parking,
+        isExpanded: true,
+        decoration: InputDecoration(
+          hintText: "Select parking type",
+          hintStyle: const TextStyle(color: kSecondaryText, fontSize: 14),
+          filled: true,
+          fillColor: kInputBg,
+          prefixIcon: const Icon(
+            Icons.local_parking_outlined,
+            size: 20,
+            color: kSecondaryText,
+          ),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 14,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: kBorderColor),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: kBorderColor),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(color: kAccentBlue, width: 1.5),
+          ),
         ),
-
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 14,
+        iconStyleData: const IconStyleData(
+          icon: Icon(Icons.expand_more_rounded),
+          iconSize: 22,
+          iconEnabledColor: kSecondaryText,
         ),
-
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-
-      iconStyleData: const IconStyleData(
-        icon: Icon(Icons.expand_more_rounded),
-        iconSize: 22,
-        iconEnabledColor: Color(0xff6B7280),
-      ),
-
-      dropdownStyleData: DropdownStyleData(
-        maxHeight: 220,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          color: Colors.white,
+        dropdownStyleData: DropdownStyleData(
+          maxHeight: 220,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            color: kCardBg,
+          ),
+          elevation: 4,
         ),
-        elevation: 8,
-      ),
-
-      menuItemStyleData: const MenuItemStyleData(padding: EdgeInsets.zero),
-
-      selectedItemBuilder: (context) {
-        return items.map((item) {
-          return Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              item,
-              style: const TextStyle(
-                fontSize: 15,
-                color: Color(0xff111827),
-                fontWeight: FontWeight.normal,
+        menuItemStyleData: const MenuItemStyleData(padding: EdgeInsets.zero),
+        selectedItemBuilder: (context) {
+          return items.map((item) {
+            return Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                item,
+                style: const TextStyle(
+                  fontSize: 15,
+                  color: kPrimaryText,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            );
+          }).toList();
+        },
+        items: items.map((item) {
+          final isSelected = item == parking;
+          return DropdownMenuItem<String>(
+            value: item,
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(10),
+                color: isSelected
+                    ? kAccentBlue.withOpacity(0.08)
+                    : Colors.transparent,
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    item == "Bike"
+                        ? Icons.two_wheeler_outlined
+                        : item == "Car"
+                            ? Icons.directions_car_outlined
+                            : item == "Both"
+                                ? Icons.directions
+                                : Icons.block,
+                    size: 18,
+                    color: isSelected ? kAccentBlue : kSecondaryText,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      item,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                        color: isSelected ? kPrimaryText : kSecondaryText,
+                      ),
+                    ),
+                  ),
+                  if (isSelected)
+                    const Icon(
+                      Icons.check_rounded,
+                      size: 18,
+                      color: kAccentBlue,
+                    ),
+                ],
               ),
             ),
           );
-        }).toList();
-      },
-
-      items: items.map((item) {
-        final isSelected = item == parking;
-
-        return DropdownMenuItem<String>(
-          value: item,
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(10),
-              color: isSelected ? const Color(0xffEEF2FF) : Colors.transparent,
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  item == "Bike"
-                      ? Icons.two_wheeler_outlined
-                      : item == "Car"
-                      ? Icons.directions_car_outlined
-                      : item == "Both"
-                      ? Icons.directions
-                      : Icons.block,
-                  size: 18,
-                  color: isSelected
-                      ? const Color(0xff6366F1)
-                      : const Color(0xff9CA3AF),
-                ),
-                const SizedBox(width: 10),
-
-                Expanded(
-                  child: Text(
-                    item,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: isSelected
-                          ? const Color(0xff111827)
-                          : const Color(0xff374151),
-                    ),
-                  ),
-                ),
-
-                if (isSelected)
-                  const Icon(
-                    Icons.check_rounded,
-                    size: 18,
-                    color: Color(0xff6366F1),
-                  ),
-              ],
-            ),
-          ),
-        );
-      }).toList(),
-
-      onChanged: (value) {
-        if (value == null) return;
-        setState(() => parking = value);
-      },
+        }).toList(),
+        onChanged: (value) {
+          if (value == null) return;
+          setState(() => parking = value);
+        },
+      ),
     );
   }
 
-  // ── Amenity Icon Tile ─────────────────────
+  /// Amenity Icon Tile — restyled to match design tokens
   Widget _amenityTile(String key) {
     final selected = amenities[key]!;
-    final label = amenityLabels[key]!;
-    final icon = amenityIcons[key]!;
+    final label    = amenityLabels[key]!;
+    final icon     = amenityIcons[key]!;
 
     return GestureDetector(
       onTap: () => setState(() => amenities[key] = !selected),
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          color: selected ? kAccentBlue : kCardBg,
+          borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: selected ? const Color(0xff2f4253) : Colors.grey.shade300,
-            width: selected ? 1.5 : 1,
+            color: selected ? kAccentBlue : kBorderColor,
+            width: 1.5,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -608,7 +509,7 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
             Icon(
               icon,
               size: 26,
-              color: selected ? const Color(0xff2f4253) : Colors.grey.shade500,
+              color: selected ? Colors.white : kSecondaryText,
             ),
             const SizedBox(height: 6),
             Text(
@@ -616,8 +517,8 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11,
-                color: selected ? const Color(0xff2f4253) : Colors.black87,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+                color: selected ? Colors.white : kPrimaryText,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               ),
             ),
           ],
@@ -626,213 +527,296 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
     );
   }
 
-  // ── Build ─────────────────────────────────
+  // ── Build ──────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xfff3f4f6),
+      backgroundColor: kScaffoldBg,
+
+      // ── AppBar ───────────────────────────────────────────────────────────
       appBar: AppBar(
-        title: const Text(
-          "Post property",
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal),
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        backgroundColor: kCardBg,
         elevation: 0,
-        surfaceTintColor: Colors.white,
-        leading: const BackButton(color: Colors.black),
-      ),
-      body: CustomScrollView(
-        slivers: [
-          // Progress
-          SliverToBoxAdapter(child: _progressBar()),
+        surfaceTintColor: Colors.transparent,
+        centerTitle: true,
 
-          // Step pills
-          // SliverToBoxAdapter(child: _stepPills()),
+        // Boxed chevron back button — matches CommercialContact exactly
+        leading: GestureDetector(
+          onTap: () => Navigator.maybePop(context),
+          child: Container(
+            margin: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: kInputBg,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: kBorderColor),
+            ),
+            child: const Icon(
+              Icons.chevron_left_rounded,
+              color: kPrimaryText,
+              size: 22,
+            ),
+          ),
+        ),
 
-          // const SliverToBoxAdapter(child: SizedBox(height: 20)),
+        title: const Text(
+          "Amenities & Services",
+          style: TextStyle(
+            color: kPrimaryText,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
 
-          // ── Form ──────────────────────────────────
-          SliverPadding(
+        // Step counter — "5 / 7"
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 16),
+            child: Center(
+              child: Text(
+                "5 / 7",
+                style: TextStyle(
+                  color: kSecondaryText,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+
+        // Segmented progress bar — 5/7 filled
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(12),
+          child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                // ── Parking ──────────────────────────
-                _sectionLabel("Parking"),
-                _parkingDropdown(),
+            child: _progressBar(),
+          ),
+        ),
+      ),
 
-                const SizedBox(height: 24),
+      body: Column(
+        children: [
+          // ── Scrollable Form ───────────────────────────────────────────────
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
 
-                // ── Food Included ─────────────────────
-                _sectionLabel("Food Included"),
-                Row(
-                  children: [
-                    _checkItem("No", !foodIncluded, (v) {
-                      setState(() {
-                        foodIncluded = false;
-                        foodType.updateAll((k, val) => false);
-                      });
-                    }),
-                    const SizedBox(width: 24),
-                    _checkItem("Yes", foodIncluded, (v) {
-                      setState(() => foodIncluded = true);
-                    }),
-                  ],
-                ),
+                  // ── Parking ───────────────────────────────────────────
+                  _label("Parking"),
+                  _parkingDropdown(),
 
-                if (foodIncluded) ...[
-                  const SizedBox(height: 14),
-                  _sectionLabel("Food Type"),
-                  Wrap(
-                    spacing: 20,
-                    runSpacing: 10,
-                    children: [
-                      _checkItem(
-                        "Breakfast",
-                        foodType["breakfast"]!,
-                        (v) => setState(() => foodType["breakfast"] = v),
-                      ),
-                      _checkItem(
-                        "Lunch",
-                        foodType["lunch"]!,
-                        (v) => setState(() => foodType["lunch"] = v),
-                      ),
-                      _checkItem(
-                        "Dinner",
-                        foodType["dinner"]!,
-                        (v) => setState(() => foodType["dinner"] = v),
-                      ),
-                    ],
+                  // ── Food Included ─────────────────────────────────────
+                  _card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _label("Food Included"),
+                        Row(
+                          children: [
+                            _checkItem("No", !foodIncluded, (v) {
+                              setState(() {
+                                foodIncluded = false;
+                                foodType.updateAll((k, val) => false);
+                              });
+                            }),
+                            const SizedBox(width: 28),
+                            _checkItem("Yes", foodIncluded, (v) {
+                              setState(() => foodIncluded = true);
+                            }),
+                          ],
+                        ),
+                        if (foodIncluded) ...[
+                          const SizedBox(height: 14),
+                          const Text(
+                            "FOOD TYPE",
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: kLabelText,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 24,
+                            runSpacing: 10,
+                            children: [
+                              _checkItem(
+                                "Breakfast",
+                                foodType["breakfast"]!,
+                                (v) => setState(
+                                    () => foodType["breakfast"] = v),
+                              ),
+                              _checkItem(
+                                "Lunch",
+                                foodType["lunch"]!,
+                                (v) =>
+                                    setState(() => foodType["lunch"] = v),
+                              ),
+                              _checkItem(
+                                "Dinner",
+                                foodType["dinner"]!,
+                                (v) => setState(
+                                    () => foodType["dinner"] = v),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
+
+                  // ── Restrictions ──────────────────────────────────────
+                  _card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _label("Restrictions"),
+                        Wrap(
+                          spacing: 24,
+                          runSpacing: 14,
+                          children: [
+                            _checkItem(
+                              "Smoking",
+                              restrictions["smoking"]!,
+                              (v) => setState(
+                                  () => restrictions["smoking"] = v),
+                            ),
+                            _checkItem(
+                              "Alcohol",
+                              restrictions["drinking"]!,
+                              (v) => setState(
+                                  () => restrictions["drinking"] = v),
+                            ),
+                            _checkItem(
+                              "Loud Music",
+                              restrictions["loudMusic"]!,
+                              (v) => setState(
+                                  () => restrictions["loudMusic"] = v),
+                            ),
+                            _checkItem(
+                              "Non-Veg",
+                              restrictions["nonVegAllowed"]!,
+                              (v) => setState(
+                                  () => restrictions["nonVegAllowed"] = v),
+                            ),
+                            _checkItem(
+                              "Girl's Entry",
+                              restrictions["girlsEntry"]!,
+                              (v) => setState(
+                                  () => restrictions["girlsEntry"] = v),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // ── Description ───────────────────────────────────────
+                  _card(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                          child: _label("Description"),
+                        ),
+                        TextField(
+                          controller: propertyDescriptionController,
+                          maxLines: 4,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: kPrimaryText,
+                          ),
+                          decoration: InputDecoration(
+                            hintText:
+                                "Write a few lines about your property...",
+                            hintStyle: const TextStyle(
+                              color: kSecondaryText,
+                              fontSize: 14,
+                            ),
+                            contentPadding: const EdgeInsets.fromLTRB(
+                                16, 0, 16, 16),
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // ── Common Amenities ──────────────────────────────────
+                  _card(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _label("Common Amenities"),
+                        GridView.count(
+                          crossAxisCount: 3,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          crossAxisSpacing: 10,
+                          mainAxisSpacing: 10,
+                          childAspectRatio: 1.1,
+                          children: amenityLabels.keys
+                              .map((key) => _amenityTile(key))
+                              .toList(),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
                 ],
-
-                const SizedBox(height: 24),
-
-                // ── Restrictions ──────────────────────
-                _sectionLabel("Restrictions"),
-                Wrap(
-                  spacing: 20,
-                  runSpacing: 12,
-                  children: [
-                    _checkItem(
-                      "Smoking",
-                      restrictions["smoking"]!,
-                      (v) => setState(() => restrictions["smoking"] = v),
-                    ),
-                    _checkItem(
-                      "Alcohol",
-                      restrictions["drinking"]!,
-                      (v) => setState(() => restrictions["drinking"] = v),
-                    ),
-                    _checkItem(
-                      "Loud Music",
-                      restrictions["loudMusic"]!,
-                      (v) => setState(() => restrictions["loudMusic"] = v),
-                    ),
-                    _checkItem(
-                      "Non-Veg",
-                      restrictions["nonVegAllowed"]!,
-                      (v) => setState(() => restrictions["nonVegAllowed"] = v),
-                    ),
-                    _checkItem(
-                      "Girl's Entry",
-                      restrictions["girlsEntry"]!,
-                      (v) => setState(() => restrictions["girlsEntry"] = v),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-
-                // ── Description ───────────────────────
-                _sectionLabel("Description"),
-                Container(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: TextField(
-                    controller: propertyDescriptionController,
-                    maxLines: 4,
-                    style: const TextStyle(fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: "Write a few lines about your property",
-                      hintStyle: TextStyle(
-                        color: Colors.grey.shade400,
-                        fontSize: 14,
-                      ),
-                      contentPadding: const EdgeInsets.all(14),
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 24),
-
-                // ── Common Amenities ──────────────────
-                const Text(
-                  "Add Common Amenities",
-                  style: TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
-                    color: Colors.black87,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  "Common Amenities",
-                  style: TextStyle(
-                    fontWeight: FontWeight.w500,
-                    fontSize: 13,
-                    color: Colors.black54,
-                  ),
-                ),
-
-                const SizedBox(height: 12),
-
-                // ── Amenity Grid (3 cols) ─────────────
-                GridView.count(
-                  crossAxisCount: 3,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  childAspectRatio: 1.1,
-                  children: amenityLabels.keys
-                      .map((key) => _amenityTile(key))
-                      .toList(),
-                ),
-
-                const SizedBox(height: 28),
-              ]),
+              ),
             ),
           ),
 
-          // ── Next Button ───────────────────────────
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-            sliver: SliverToBoxAdapter(
+          // ── Sticky Save & Continue Button ─────────────────────────────
+          Container(
+            color: kCardBg,
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              12 + MediaQuery.of(context).padding.bottom,
+            ),
+            child: SizedBox(
+              width: double.infinity,
+              height: 54,
               child: ElevatedButton(
-                onPressed: loading ? null : handleNext,
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xff2f4253),
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+                  backgroundColor: kAccentBlue,
+                  foregroundColor: Colors.white,
+                  disabledBackgroundColor: kAccentBlue.withOpacity(0.5),
                   elevation: 0,
-                ),
-                child: Text(
-                  loading ? "Saving..." : "Next",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
                   ),
                 ),
+                onPressed: loading ? null : handleNext,
+                child: loading
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : const Text(
+                        "Save & Continue",
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
               ),
             ),
           ),

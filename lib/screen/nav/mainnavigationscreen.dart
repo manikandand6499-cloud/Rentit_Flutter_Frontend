@@ -1,11 +1,10 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:rentit/main/AiSearchSheet.dart';
 import 'package:rentit/main/ChatListScreen.dart';
+import 'package:rentit/main/chatscreen.dart';
 import 'package:rentit/main/plans.dart';
 import 'package:rentit/main/rental_home.dart';
 import 'package:rentit/main/MyActivityScreen.dart';
-import 'package:rentit/screen/account_screen.dart';
 import 'package:rentit/screen/nav/pg_owner_navigation_screen.dart';
 
 class MainNavigationScreen extends StatefulWidget {
@@ -30,10 +29,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   static const _navItems = [
     _NavItem(icon: CupertinoIcons.house_alt, label: 'Home', index: 0),
+    _NavItem(icon: CupertinoIcons.sparkles, label: 'Premium', index: 3),
+     _NavItem(icon: CupertinoIcons.graph_square, label: 'Activity', index: 2),
+
     _NavItem(icon: CupertinoIcons.chat_bubble, label: 'Chat', index: 1),
-    _NavItem(icon: CupertinoIcons.graph_square, label: 'Activity', index: 2),
-    _NavItem(icon: CupertinoIcons.sparkles, label: 'Plans', index: 3),
-    _NavItem(icon: CupertinoIcons.square_grid_2x2, label: 'Property', index: 4),
+ 
+    _NavItem(icon: CupertinoIcons.square_grid_2x2, label: 'List Property', index: 4),
   ];
 
   static const Color _activeColor = Color(0xFF2F4253);
@@ -170,12 +171,17 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onPressed: () {
           if (_isNavigating) return;
 
-          showModalBottomSheet(
-            context: context,
-            isScrollControlled: true,
-            backgroundColor: Colors.transparent,
-            builder: (_) => const AiSearchSheet(),
-          );
+         showModalBottomSheet(
+  context: context,
+  isScrollControlled: true,
+  backgroundColor: Colors.transparent,
+  builder: (_) => ChatScreen(
+    propertyId: 1,
+    ownerName: 'Owner',
+    ownerId: 1,
+  ),
+);
+       
         },
         child: SizedBox(
           height: 72,

@@ -4,7 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:rentit/feature/auth/auth_wrapper.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const String kBaseUrl = "http://10.128.3.103:5000";
+const String kBaseUrl = "https://rentit-18-05.onrender.com";
 
 class AccountScreen extends StatefulWidget {
   const AccountScreen({super.key});
@@ -201,7 +201,7 @@ class _AccountScreenState extends State<AccountScreen> {
                           icon: Icons.description_outlined,
                           iconColor: const Color(0xFF0A7C66),
                           iconBg: const Color(0xFFE6F3EF),
-                          title: "Terms & Conditions",
+                          title: "Terms & Conditions..",
                           subtitle: "Read this to stay informed and protected",
                           onTap: () {},
                           showDivider: false,

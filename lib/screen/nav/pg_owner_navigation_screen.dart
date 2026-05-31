@@ -40,16 +40,31 @@ class _PgOwnerNavigationScreenState extends State<PgOwnerNavigationScreen> {
   static const Color _inactiveColor = Color(0xFF9CA3AF);
 
   // ✅ CUPERTINO ICONS (MATCHED STYLE)
-  static const _navItems = [
-    _NavItem(icon: CupertinoIcons.arrow_left_circle, label: 'PG', index: 0),
-    _NavItem(
-      icon: CupertinoIcons.square_grid_2x2,
-      label: 'Dashboard',
-      index: 1,
-    ),
-    _NavItem(icon: CupertinoIcons.list_bullet, label: 'Listings', index: 2),
-    _NavItem(icon: CupertinoIcons.chat_bubble_2, label: 'Enquiries', index: 3),
-  ];
+static const _navItems = [
+  _NavItem(
+    icon: CupertinoIcons.home,
+    label: 'Dashboard',
+    index: 1,
+  ),
+
+  _NavItem(
+    icon: CupertinoIcons.square_grid_2x2,
+    label: 'Listings',
+    index: 2,
+  ),
+
+  _NavItem(
+    icon: CupertinoIcons.chat_bubble,
+    label: 'Enquiries',
+    index: 3,
+  ),
+
+  _NavItem(
+    icon: CupertinoIcons.person,
+    label: 'Profile',
+    index: 0,
+  ),
+];
 
   void _onTap(int index) {
     if (index == 0) {
@@ -96,14 +111,14 @@ class _PgOwnerNavigationScreenState extends State<PgOwnerNavigationScreen> {
           children: [
             // ✅ SAME ANIMATION AS MAIN SCREEN
             AnimatedScale(
-              scale: isSelected ? 1.12 : 1.0,
-              duration: const Duration(milliseconds: 200),
-              child: Icon(
-                item.icon,
-                size: 23,
-                color: isSelected ? _activeColor : _inactiveColor,
-              ),
-            ),
+  scale: isSelected ? 1.08 : 1.0,
+  duration: const Duration(milliseconds: 200),
+  child: Icon(
+    item.icon,
+    size: 26,
+    color: isSelected ? _activeColor : _inactiveColor,
+  ),
+),
 
             const SizedBox(height: 4),
 

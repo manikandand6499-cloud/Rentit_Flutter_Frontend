@@ -11,7 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 // API Config
 // ─────────────────────────────────────────────
 class _ApiConfig {
-  static const String baseUrl = 'http://10.128.3.103:5000';
+  static const String baseUrl = "https://rentit-18-05.onrender.com";
   static const String property = '$baseUrl/property';
 }
 
@@ -382,7 +382,7 @@ Future<void> _saveSchedule() async {
 
             // ── Time Schedule ──
             const Text(
-              'Select Time Schedule...',
+              'Select Time Schedule',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 10),

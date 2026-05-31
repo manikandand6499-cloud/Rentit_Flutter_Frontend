@@ -3,11 +3,25 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:rentit/pg_page/pg_post/PGContactDetailsScreen.dart';
 import 'package:rentit/screen/Apartment/ApartmentSchedule.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+// ── Design Tokens (matches Commercial flow) ───────────────────────────────────
+const Color kScaffoldBg    = Color(0xFFF4F6F9);
+const Color kCardBg        = Colors.white;
+const Color kPrimaryText   = Color(0xFF1A2332);
+const Color kSecondaryText = Color(0xFF8A97A8);
+const Color kBorderColor   = Color(0xFFE4E9F0);
+const Color kAccentBlue    = Color(0xFF2C3E50);
+const Color kInputBg       = Color(0xFFF8FAFC);
+const Color kLabelText     = Color(0xFF8A97A8);
+const Color kDivider       = Color(0xFFEEF2F7);
+const Color kGridSlotBg    = Color(0xFFF0F3F7);
+// ─────────────────────────────────────────────────────────────────────────────
 
 class ApartmentPhotosScreen extends StatefulWidget {
   const ApartmentPhotosScreen({super.key});
@@ -17,7 +31,7 @@ class ApartmentPhotosScreen extends StatefulWidget {
 }
 
 class _ApartmentPhotosScreenState extends State<ApartmentPhotosScreen> {
-  final String API_BASE = "http://10.128.3.103:5000";
+  final String API_BASE = "https://rentit-18-05.onrender.com";
 
   // ✅ Existing images from server (URLs)
   List<String> existingImageUrls = [];
@@ -148,53 +162,46 @@ class _ApartmentPhotosScreenState extends State<ApartmentPhotosScreen> {
     });
   }
 
-  
   // ── Upload new images ─────────────────────
-  
-Future<void> uploadImages(int propertyId, String token) async {
-  // 🔥 If no new images, still send existing images
-  if (newImages.isEmpty && existingImageUrls.isEmpty) return;
+  Future<void> uploadImages(int propertyId, String token) async {
+    // 🔥 If no new images, still send existing images
+    if (newImages.isEmpty && existingImageUrls.isEmpty) return;
 
-  final request = http.MultipartRequest(
-    "POST",
-    Uri.parse("$API_BASE/apartment/$propertyId/upload-images"),
-  );
-
-  request.headers["Authorization"] = "Bearer $token";
-
-  // ✅ Send existing images so backend can keep them
-  request.fields["existingImages"] =
-      jsonEncode(existingImageUrls);
-
-  // ✅ Add new image files
-  for (final file in newImages) {
-    request.files.add(
-      await http.MultipartFile.fromPath(
-        "files",
-        file.path,
-      ),
+    final request = http.MultipartRequest(
+      "POST",
+      Uri.parse("$API_BASE/apartment/$propertyId/upload-images"),
     );
+
+    request.headers["Authorization"] = "Bearer $token";
+
+    // ✅ Send existing images so backend can keep them
+    request.fields["existingImages"] = jsonEncode(existingImageUrls);
+
+    // ✅ Add new image files
+    for (final file in newImages) {
+      request.files.add(
+        await http.MultipartFile.fromPath(
+          "files",
+          file.path,
+        ),
+      );
+    }
+
+    // ✅ Send request
+    final response = await request.send();
+    final responseBody = await response.stream.bytesToString();
+
+    debugPrint("📤 IMAGE UPLOAD STATUS: ${response.statusCode}");
+    debugPrint("📤 IMAGE UPLOAD RESPONSE: $responseBody");
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(
+        "Image upload failed: ${response.statusCode}\n$responseBody",
+      );
+    }
+
+    debugPrint("✅ Images uploaded successfully");
   }
-
-  // ✅ Send request
-  final response = await request.send();
-  final responseBody =
-      await response.stream.bytesToString();
-
-  debugPrint(
-      "📤 IMAGE UPLOAD STATUS: ${response.statusCode}");
-  debugPrint(
-      "📤 IMAGE UPLOAD RESPONSE: $responseBody");
-
-  if (response.statusCode < 200 ||
-      response.statusCode >= 300) {
-    throw Exception(
-      "Image upload failed: ${response.statusCode}\n$responseBody",
-    );
-  }
-
-  debugPrint("✅ Images uploaded successfully");
-}
 
   // ── Upload video ──────────────────────────
   Future<void> uploadVideo(int propertyId, String token) async {
@@ -273,175 +280,111 @@ Future<void> uploadImages(int propertyId, String token) async {
 
   // ── Snackbar ──────────────────────────────
   void showSnack(String msg) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(msg, style: const TextStyle(color: Colors.white)),
+        backgroundColor: kAccentBlue,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
   }
 
-  final List<Map<String, dynamic>> steps1 = [
-    {"label": "Basic", "index": 0},
-    {"label": "Property details", "index": 1},
-    {"label": "Amenities", "index": 2},
-    {"label": "Price details", "index": 3},
-    {"label": "Photos", "index": 4},
-    {"label": "Contact", "index": 5},
-    {"label": "Verify", "index": 6},
-  ];
+  // ══════════════════════════════════════════════════════════════════════════
+  //  UI HELPERS
+  // ══════════════════════════════════════════════════════════════════════════
 
-  // ── Progress Card ─────────────────────────────────────────────────────────
+  /// Segmented progress bar – 5 of 7 filled (matches apartment steps)
   Widget _progressBar() {
-    final totalSteps = steps1.length;
-    final current = currentStep + 1;
-    final pct = currentStep == 0 ? 0.0 : currentStep / (totalSteps - 1);
-
+    const int total = 7;
+    const int current = 5;
     return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Color(0xffffffff),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            /// 🔹 Top Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                /// LEFT TEXT
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "PROGRESS",
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Color(0xff3D4947),
-                        letterSpacing: 1,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Text(
-                          "${(pct * 100).round()}%",
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xff2f4253),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "Completed",
-                          style: TextStyle(fontSize: 14, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                /// RIGHT CIRCLE INDICATOR
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: pct,
-                        strokeWidth: 5,
-                        backgroundColor: const Color(0xffe5e7eb),
-                        color: const Color(0xff2f4253),
-                      ),
-                      Text(
-                        "$current/$totalSteps",
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
+      padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
+      child: Row(
+        children: List.generate(total, (i) {
+          final active = i < current;
+          return Expanded(
+            child: Container(
+              margin: EdgeInsets.only(right: i < total - 1 ? 4 : 0),
+              height: 4,
+              decoration: BoxDecoration(
+                color: active ? kAccentBlue : kBorderColor,
+                borderRadius: BorderRadius.circular(4),
+              ),
             ),
-          ],
+          );
+        }),
+      ),
+    );
+  }
+
+  /// White card wrapper
+  Widget _card({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+      decoration: BoxDecoration(
+        color: kCardBg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kBorderColor, width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
+  /// Small all-caps section label
+  Widget _label(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Text(
+        text.toUpperCase(),
+        style: const TextStyle(
+          color: kLabelText,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.8,
         ),
       ),
     );
   }
 
-  // ── Step Pills ────────────────────────────
-  Widget _stepPills() {
-    final visibleSteps = [
-      "Room Details",
-      "Locality details",
-      "Amenities",
-      "Photos",
-      "Contact",
-    ];
-    const activeIndex = 3; // "Photos"
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Row(
-        children: visibleSteps.asMap().entries.map((entry) {
-          final i = entry.key;
-          final label = entry.value;
-          final isCurrent = i == activeIndex;
-          final isCompleted = i < activeIndex;
-
-          Color bg;
-          Color fg;
-          BorderSide border;
-
-          if (isCurrent) {
-            bg = const Color(0xff2f4253);
-            fg = Colors.white;
-            border = BorderSide.none;
-          } else if (isCompleted) {
-            bg = const Color(0xffe6f4f1);
-            fg = const Color(0xff2f4253);
-            border = const BorderSide(color: Color(0xff2f4253), width: 1);
-          } else {
-            bg = Colors.grey.shade100;
-            fg = Colors.grey.shade500;
-            border = BorderSide(color: Colors.grey.shade300, width: 1);
-          }
-
-          return Container(
-            margin: const EdgeInsets.only(right: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-            decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.fromBorderSide(border),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isCompleted) ...[
-                  const Icon(
-                    Icons.check_circle,
-                    size: 13,
-                    color: Color(0xff2f4253),
-                  ),
-                  const SizedBox(width: 4),
-                ],
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 12,
-                    fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          );
-        }).toList(),
+  /// Upload outline button
+  Widget _uploadButton({
+    required String label,
+    required IconData icon,
+    required VoidCallback? onTap,
+  }) {
+    return SizedBox(
+      width: double.infinity,
+      height: 48,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, color: kAccentBlue, size: 18),
+        label: Text(
+          label,
+          style: const TextStyle(
+            color: kAccentBlue,
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+          ),
+        ),
+        style: OutlinedButton.styleFrom(
+          side: const BorderSide(color: kAccentBlue, width: 1.5),
+          backgroundColor: kInputBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+        ),
       ),
     );
   }
@@ -451,104 +394,116 @@ Future<void> uploadImages(int propertyId, String token) async {
     // Combine existing URLs + new files into a unified list of 6 slots
     final List<dynamic> allImages = [...existingImageUrls, ...newImages];
 
-    return Container(
-      decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xffbbbbbb), width: 1.5),
-        borderRadius: BorderRadius.circular(8),
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 10,
+        mainAxisSpacing: 10,
+        childAspectRatio: 1,
       ),
-      padding: const EdgeInsets.all(12),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 3,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
-          childAspectRatio: 1,
-        ),
-        itemCount: 6,
-        itemBuilder: (context, i) {
-          final hasImage = i < allImages.length;
-          final isExisting = hasImage && allImages[i] is String;
-          final isNew = hasImage && allImages[i] is File;
+      itemCount: 6,
+      itemBuilder: (context, i) {
+        final hasImage   = i < allImages.length;
+        final isExisting = hasImage && allImages[i] is String;
+        final isNew      = hasImage && allImages[i] is File;
 
-          return Container(
-            decoration: BoxDecoration(
-              color: const Color(0xffe5e7eb),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: hasImage
-                ? Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // ✅ Show network image for existing, file image for new
-                      isExisting
-                          ? Image.network(
-                              allImages[i] as String,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => const Center(
-                                child: Icon(
-                                  Icons.broken_image,
-                                  color: Colors.grey,
-                                ),
+        return Container(
+          decoration: BoxDecoration(
+            color: kGridSlotBg,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: kBorderColor, width: 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: hasImage
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    // ✅ Show network image for existing, file image for new
+                    isExisting
+                        ? Image.network(
+                            allImages[i] as String,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Icon(
+                                Icons.broken_image,
+                                color: kSecondaryText,
                               ),
-                            )
-                          : Image.file(allImages[i] as File, fit: BoxFit.cover),
-                      // Remove button
-                      Positioned(
-                        top: 4,
-                        right: 4,
-                        child: GestureDetector(
-                          onTap: () {
-                            if (isExisting) {
-                              removeExistingImage(i);
-                            } else if (isNew) {
-                              removeNewImage(i - existingImageUrls.length);
-                            }
-                          },
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            decoration: BoxDecoration(
-                              color: Colors.black54,
-                              borderRadius: BorderRadius.circular(11),
                             ),
-                            child: const Icon(
-                              Icons.close,
-                              size: 14,
-                              color: Colors.white,
-                            ),
+                          )
+                        : Image.file(allImages[i] as File, fit: BoxFit.cover),
+                    // Remove button
+                    Positioned(
+                      top: 5,
+                      right: 5,
+                      child: GestureDetector(
+                        onTap: () {
+                          if (isExisting) {
+                            removeExistingImage(i);
+                          } else if (isNew) {
+                            removeNewImage(i - existingImageUrls.length);
+                          }
+                        },
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.55),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            size: 14,
+                            color: Colors.white,
                           ),
                         ),
                       ),
+                    ),
+                  ],
+                )
+              : Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.add_photo_alternate_outlined,
+                        color: kSecondaryText.withOpacity(0.6),
+                        size: 26,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        "${i + 1}",
+                        style: TextStyle(
+                          color: kSecondaryText.withOpacity(0.5),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
                     ],
-                  )
-                : const Center(
-                    child: Icon(Icons.add, color: Colors.grey, size: 28),
                   ),
-          );
-        },
-      ),
+                ),
+        );
+      },
     );
   }
 
   // ── Video Preview ─────────────────────────
   Widget _videoPreview() {
-    final hasVideo = video != null || existingVideoUrl != null;
+    final hasVideo  = video != null || existingVideoUrl != null;
     final videoName = video != null
         ? video!.path.split("/").last
         : existingVideoUrl != null
-        ? existingVideoUrl!.split("/").last
-        : "";
+            ? existingVideoUrl!.split("/").last
+            : "";
 
     return Container(
-      height: 180,
+      height: 160,
       width: double.infinity,
       decoration: BoxDecoration(
-        border: Border.all(color: const Color(0xffbbbbbb), width: 1.5),
-        borderRadius: BorderRadius.circular(8),
-        color: const Color(0xffe5e7eb),
+        color: kGridSlotBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: kBorderColor, width: 1),
       ),
       child: hasVideo
           ? Stack(
@@ -557,49 +512,62 @@ Future<void> uploadImages(int propertyId, String token) async {
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
-                        Icons.videocam,
-                        size: 48,
-                        color: Color(0xff2f4253),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        videoName,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Colors.black87,
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: kAccentBlue.withOpacity(0.1),
+                          shape: BoxShape.circle,
                         ),
-                        textAlign: TextAlign.center,
+                        child: const Icon(
+                          Icons.videocam_rounded,
+                          size: 28,
+                          color: kAccentBlue,
+                        ),
                       ),
-                      if (existingVideoUrl != null && video == null)
-                        const Padding(
-                          padding: EdgeInsets.only(top: 4),
-                          child: Text(
-                            "Saved video",
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.black45,
-                            ),
+                      const SizedBox(height: 10),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 24),
+                        child: Text(
+                          videoName,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: kPrimaryText,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          textAlign: TextAlign.center,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (existingVideoUrl != null && video == null) ...[
+                        const SizedBox(height: 4),
+                        const Text(
+                          "Saved video",
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: kSecondaryText,
                           ),
                         ),
+                      ],
                     ],
                   ),
                 ),
                 Positioned(
-                  top: 8,
-                  right: 8,
+                  top: 10,
+                  right: 10,
                   child: GestureDetector(
                     onTap: removeVideo,
                     child: Container(
                       width: 28,
                       height: 28,
                       decoration: BoxDecoration(
-                        color: Colors.black54,
+                        color: Colors.black.withOpacity(0.55),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Icon(
                         Icons.close,
-                        size: 16,
+                        size: 15,
                         color: Colors.white,
                       ),
                     ),
@@ -607,18 +575,31 @@ Future<void> uploadImages(int propertyId, String token) async {
                 ),
               ],
             )
-          : const Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.play_circle_outline, size: 48, color: Colors.grey),
-                  SizedBox(height: 8),
-                  Text(
-                    "No video uploaded yet",
-                    style: TextStyle(color: Colors.grey),
+          : Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  width: 52,
+                  height: 52,
+                  decoration: BoxDecoration(
+                    color: kSecondaryText.withOpacity(0.08),
+                    shape: BoxShape.circle,
                   ),
-                ],
-              ),
+                  child: Icon(
+                    Icons.play_circle_outline_rounded,
+                    size: 28,
+                    color: kSecondaryText.withOpacity(0.6),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  "No video uploaded yet",
+                  style: TextStyle(
+                    color: kSecondaryText.withOpacity(0.7),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
             ),
     );
   }
@@ -626,155 +607,276 @@ Future<void> uploadImages(int propertyId, String token) async {
   // ── Build ─────────────────────────────────
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xfff3f4f6),
-      appBar: AppBar(
-        title: const Text(
-          "Post property",
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal),
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
-        surfaceTintColor: Colors.white,
-        leading: const BackButton(color: Colors.black),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.dark.copyWith(
+        statusBarColor: Colors.transparent,
       ),
-      body: loadingData
-          ? const Center(
-              child: CircularProgressIndicator(color: Color(0xff2f4253)),
-            )
-          : CustomScrollView(
-              slivers: [
-                // Progress
-                SliverToBoxAdapter(child: _progressBar()),
+      child: Scaffold(
+        backgroundColor: kScaffoldBg,
 
-                // Step pills
-                // SliverToBoxAdapter(child: _stepPills()),
-
-                // const SliverToBoxAdapter(child: SizedBox(height: 20)),
-                SliverPadding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  sliver: SliverList(
-                    delegate: SliverChildListDelegate([
-                      // ── Photos Section ────────────────────
-                      const Text(
-                        "Property Photos",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        "Upload up to 6 photos  •  ${totalImageCount}/6 added",
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      _imageGrid(),
-
-                      const SizedBox(height: 10),
-
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: totalImageCount >= 6 ? null : pickImages,
-                          icon: const Icon(
-                            Icons.upload_file,
-                            color: Color(0xff2f4253),
-                          ),
-                          label: const Text(
-                            "Upload Photos",
-                            style: TextStyle(color: Color(0xff2f4253)),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xff2f4253)),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 30),
-
-                      // ── Video Section ──────────────────────
-                      const Text(
-                        "Property Video",
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        "Upload 1 video (MP4 · max 30 MB)",
-                        style: TextStyle(fontSize: 12, color: Colors.grey),
-                      ),
-                      const SizedBox(height: 12),
-
-                      _videoPreview(),
-
-                      const SizedBox(height: 10),
-
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: pickVideo,
-                          icon: const Icon(
-                            Icons.upload_file,
-                            color: Color(0xff2f4253),
-                          ),
-                          label: const Text(
-                            "Upload Video",
-                            style: TextStyle(color: Color(0xff2f4253)),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xff2f4253)),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      const SizedBox(height: 30),
-                    ]),
+        // ── AppBar ────────────────────────────────────────────────────────
+        appBar: AppBar(
+          backgroundColor: kCardBg,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          centerTitle: true,
+          leading: GestureDetector(
+            onTap: () => Navigator.maybePop(context),
+            child: Container(
+              margin: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: kInputBg,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: kBorderColor),
+              ),
+              child: const Icon(
+                Icons.chevron_left_rounded,
+                color: kPrimaryText,
+                size: 22,
+              ),
+            ),
+          ),
+          title: const Text(
+            "Photos & Video",
+            style: TextStyle(
+              color: kPrimaryText,
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          actions: [
+            Padding(
+              padding: const EdgeInsets.only(right: 16),
+              child: Center(
+                child: Text(
+                  "5 / 7",
+                  style: TextStyle(
+                    color: kSecondaryText,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
+              ),
+            ),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: _progressBar(),
+            ),
+          ),
+        ),
 
-                // ── Next Button ───────────────────────────
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                  sliver: SliverToBoxAdapter(
-                    child: ElevatedButton(
-                      onPressed: loading ? null : handleNext,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        backgroundColor: const Color(0xff2f4253),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        elevation: 0,
-                      ),
-                      child: Text(
-                        loading ? "Uploading..." : "Next Step",
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
+        // ── Body ──────────────────────────────────────────────────────────
+        body: loadingData
+            ? const Center(
+                child: CircularProgressIndicator(
+                  color: kAccentBlue,
+                  strokeWidth: 2,
+                ),
+              )
+            : Column(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      physics: const BouncingScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(16, 20, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+
+                          // ── Photos Card ────────────────────────────────
+                          _card(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _label("Property Photos"),
+                                // Counter badge
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: totalImageCount > 0
+                                            ? kAccentBlue.withOpacity(0.08)
+                                            : kGridSlotBg,
+                                        borderRadius:
+                                            BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: totalImageCount > 0
+                                              ? kAccentBlue.withOpacity(0.25)
+                                              : kBorderColor,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        "$totalImageCount / 6 photos added",
+                                        style: TextStyle(
+                                          color: totalImageCount > 0
+                                              ? kAccentBlue
+                                              : kSecondaryText,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+
+                                // Grid
+                                _imageGrid(),
+
+                                const SizedBox(height: 14),
+
+                                // Upload button
+                                _uploadButton(
+                                  label: "Upload Photos",
+                                  icon: Icons.add_photo_alternate_outlined,
+                                  onTap: totalImageCount >= 6
+                                      ? null
+                                      : pickImages,
+                                ),
+
+                                const SizedBox(height: 6),
+                                Center(
+                                  child: Text(
+                                    "Upload up to 6 high-quality photos",
+                                    style: TextStyle(
+                                      color: kSecondaryText.withOpacity(0.8),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // ── Video Card ─────────────────────────────────
+                          _card(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                _label("Property Video"),
+                                Row(
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 4),
+                                      decoration: BoxDecoration(
+                                        color: (video != null ||
+                                                existingVideoUrl != null)
+                                            ? kAccentBlue.withOpacity(0.08)
+                                            : kGridSlotBg,
+                                        borderRadius:
+                                            BorderRadius.circular(20),
+                                        border: Border.all(
+                                          color: (video != null ||
+                                                  existingVideoUrl != null)
+                                              ? kAccentBlue.withOpacity(0.25)
+                                              : kBorderColor,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        (video != null ||
+                                                existingVideoUrl != null)
+                                            ? "1 video added"
+                                            : "Optional · MP4 · max 30 MB",
+                                        style: TextStyle(
+                                          color: (video != null ||
+                                                  existingVideoUrl != null)
+                                              ? kAccentBlue
+                                              : kSecondaryText,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 14),
+
+                                // Preview
+                                _videoPreview(),
+
+                                const SizedBox(height: 14),
+
+                                // Upload button
+                                _uploadButton(
+                                  label: video != null ||
+                                          existingVideoUrl != null
+                                      ? "Replace Video"
+                                      : "Upload Video",
+                                  icon: Icons.video_call_outlined,
+                                  onTap: pickVideo,
+                                ),
+
+                                const SizedBox(height: 6),
+                                Center(
+                                  child: Text(
+                                    "A walkthrough video helps tenants decide faster",
+                                    style: TextStyle(
+                                      color: kSecondaryText.withOpacity(0.8),
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          const SizedBox(height: 8),
+                        ],
                       ),
                     ),
                   ),
-                ),
-              ],
-            ),
+
+                  // ── Sticky Next Button ───────────────────────────────────
+                  Container(
+                    color: kCardBg,
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      12,
+                      16,
+                      12 + MediaQuery.of(context).padding.bottom,
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: kAccentBlue,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        onPressed: loading ? null : handleNext,
+                        child: loading
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child: CircularProgressIndicator(
+                                  color: Colors.white,
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Text(
+                                "Save & Continue",
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 0.3,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }

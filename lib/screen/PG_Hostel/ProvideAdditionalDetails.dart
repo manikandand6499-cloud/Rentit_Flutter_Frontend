@@ -11,7 +11,7 @@ class PGAdditionalDetails extends StatefulWidget {
 }
 
 class _PGAdditionalDetailsState extends State<PGAdditionalDetails> {
-  final String API_BASE = "http://10.128.3.103:5000";
+  final String API_BASE = "https://rentit-18-05.onrender.com";
 
   String laundry = "";
   String cleaning = "";

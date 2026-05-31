@@ -33,6 +33,7 @@ dependencies:
   typed_data: ^1.4.0
   cupertino_icons: ^1.0.9
   app_settings: ^7.0.0
+  just_audio: ^0.9.40
 
 
 dev_dependencies:

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:rentit/main/MyActivityScreen.dart';
+import 'package:rentit/notification/notification_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class VisitSchedulerScreen extends ConsumerStatefulWidget {
@@ -31,7 +32,7 @@ class _VisitSchedulerScreenState
     extends ConsumerState<VisitSchedulerScreen> {
 
   // ── Config ─────────────────────────────────────────────────────────────────
-  static const String _kBase = 'http://10.128.3.103:5000';
+  static const String _kBase = "https://rentit-18-05.onrender.com";
 
   // ── UI State ───────────────────────────────────────────────────────────────
   int     activeIndex  = 0;
@@ -91,6 +92,7 @@ class _VisitSchedulerScreenState
       String?  startTime;
       String?  endTime;
       bool     allDay    = false;
+      String?  propName;
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body) as Map<String, dynamic>;
@@ -105,6 +107,7 @@ class _VisitSchedulerScreenState
         startTime = data['startTime']?.toString();
         endTime   = data['endTime']?.toString();
         allDay    = data['availableAllDay'] == true;
+        propName  = data['propertyName']?.toString();
       }
 
       if (!mounted) return;
@@ -114,12 +117,8 @@ class _VisitSchedulerScreenState
         fetchedStartTime = startTime;
         fetchedEndTime   = endTime;
         fetchedAllDay    = allDay;
+        _cachedPropertyName = propName;
       });
-
-      debugPrint('✅ availableFrom    : $availableFrom');
-      debugPrint('✅ fetchedStartTime : $fetchedStartTime');
-      debugPrint('✅ fetchedEndTime   : $fetchedEndTime');
-      debugPrint('✅ fetchedAllDay    : $fetchedAllDay');
 
       _preSelectInitialDate();
       _scheduleTimePreselection();
@@ -136,6 +135,14 @@ class _VisitSchedulerScreenState
       _scheduleTimePreselection();
     }
   }
+
+  // ── Property name cache (used for notification body) ──────────────────────
+  String? _cachedPropertyName;
+
+  String get _displayPropertyName =>
+      _cachedPropertyName?.isNotEmpty == true
+          ? _cachedPropertyName!
+          : widget.propertyType;
 
   // ── Pre-select initial date chip ───────────────────────────────────────────
 
@@ -208,7 +215,6 @@ class _VisitSchedulerScreenState
   // ── Time-slot generation ───────────────────────────────────────────────────
 
   List<String> _generateTimeSlots() {
-    // All-day: full 24-hour range in 30-min steps
     if (fetchedAllDay) {
       return [
         for (int h = 0; h < 24; h++)
@@ -217,7 +223,6 @@ class _VisitSchedulerScreenState
       ];
     }
 
-    // No availability set: fallback 7 AM – 10 PM
     if (fetchedStartTime == null || fetchedEndTime == null) {
       return [
         for (int h = 7; h <= 22; h++)
@@ -226,7 +231,6 @@ class _VisitSchedulerScreenState
       ];
     }
 
-    // Use fetched start/end
     final start24 = _convertTo24(fetchedStartTime!);
     final end24   = _convertTo24(fetchedEndTime!);
 
@@ -249,7 +253,6 @@ class _VisitSchedulerScreenState
 
   // ── Conversion helpers ─────────────────────────────────────────────────────
 
-  /// Any time string → "HH:mm" 24-hour format.
   String _convertTo24(String time) {
     try {
       time = time.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -284,7 +287,6 @@ class _VisitSchedulerScreenState
     }
   }
 
-  /// True if the slot's datetime is in the past for the selected date.
   bool _isPastTime(String slotTime, DateTime selectedDate) {
     try {
       final t24  = _convertTo24(slotTime);
@@ -296,6 +298,14 @@ class _VisitSchedulerScreenState
     } catch (_) {
       return false;
     }
+  }
+
+  // ── Human-readable date string for the notification body ──────────────────
+  String _humanDate(DateTime d) {
+    return '${_weekdayLabel(d.weekday)}, '
+        '${d.day.toString().padLeft(2, '0')} '
+        '${_monthLabel(d.month)} '
+        '${d.year}';
   }
 
   // ── Confirm / Submit ───────────────────────────────────────────────────────
@@ -364,6 +374,38 @@ class _VisitSchedulerScreenState
       if (res.statusCode == 200 || res.statusCode == 201) {
         if (!mounted) return;
 
+        // ── Extract visitId from response if available ─────────────
+        int? newVisitId = widget.visitId;
+        try {
+          final body = jsonDecode(res.body) as Map<String, dynamic>;
+          newVisitId ??= body['id'] as int? ?? body['visitId'] as int?;
+        } catch (_) {}
+
+        // ── 🔔 CREATE NOTIFICATION ─────────────────────────────────
+        final humanDate = _humanDate(date);
+
+        if (widget.visitId != null) {
+          await NotificationService.addVisitRescheduledNotification(
+            propertyName: _displayPropertyName,
+            propertyType: widget.propertyType,
+            date:         humanDate,
+            time:         selectedTime!,
+            propertyId:   widget.propertyId,
+            visitId:      newVisitId,
+          );
+        } else {
+          await NotificationService.addVisitBookedNotification(
+            propertyName: _displayPropertyName,
+            propertyType: widget.propertyType,
+            date:         humanDate,
+            time:         selectedTime!,
+            propertyId:   widget.propertyId,
+            visitId:      newVisitId,
+          );
+        }
+
+        debugPrint('🔔 Notification saved locally');
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -378,9 +420,8 @@ class _VisitSchedulerScreenState
         // Refresh the visits list in MyActivity
         ref.invalidate(visitProvider);
 
-        Navigator.pop(context, true); // return true = success signal
+        Navigator.pop(context, true);
       } else {
-        // Parse error message from response
         String errMsg = 'Something went wrong. Please try again.';
         try {
           final body = jsonDecode(res.body);
@@ -533,8 +574,6 @@ class _VisitSchedulerScreenState
                           onTap: () => setState(() {
                             activeIndex      = i;
                             selectedTime     = null;
-                            // Mark as manually changed so auto-select
-                            // doesn't re-run
                             _timePreselected = true;
                           }),
                           child: AnimatedContainer(
@@ -656,8 +695,8 @@ class _VisitSchedulerScreenState
                             mainAxisSpacing:  8,
                           ),
                           itemBuilder: (_, i) {
-                            final slotTime  = slots[i];
-                            final isPast    = _isPastTime(
+                            final slotTime   = slots[i];
+                            final isPast     = _isPastTime(
                                 slotTime, dates[activeIndex]);
                             final isSelected = selectedTime == slotTime;
 

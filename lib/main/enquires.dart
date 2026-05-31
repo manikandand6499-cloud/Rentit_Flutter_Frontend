@@ -1,3 +1,5 @@
+
+// enquires.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,12 +23,11 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
 
-  // ── Chat list state ──────────────────────────────────────────────────────
   List<Map<String, dynamic>> chats = [];
   bool chatLoading = true;
   int? userId;
 
-  final String baseUrl = "http://10.128.3.103:5000";
+  final String baseUrl = "https://rentit-18-05.onrender.com";
   final Map<String, String> headers = {"Content-Type": "application/json"};
 
   @override
@@ -42,14 +43,12 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
     super.dispose();
   }
 
-  // ── Chat helpers ─────────────────────────────────────────────────────────
   Future<void> _initChats() async {
     final id = await _getUserId();
     if (id == null) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text("Please login first")));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text("Please login first")));
       return;
     }
     userId = id;
@@ -95,6 +94,7 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
       final dt = DateTime.parse(time).toLocal();
       final now = DateTime.now();
       final diff = now.difference(dt);
+      if (diff.isNegative) return "Just now";
       if (diff.inMinutes < 60) return "${diff.inMinutes} min ago";
       if (diff.inHours < 24)
         return "${diff.inHours} hour${diff.inHours > 1 ? 's' : ''} ago";
@@ -109,7 +109,14 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
 
   Future<void> _call(String number) async {
     final Uri uri = Uri.parse("tel:$number");
-    if (await canLaunchUrl(uri)) await launchUrl(uri);
+    if (await canLaunchUrl(uri)) {
+      await launchUrl(uri);
+    } else {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Could not launch phone app")),
+      );
+    }
   }
 
   Color _statusColor(String status) {
@@ -130,13 +137,11 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
     if (Navigator.canPop(context)) {
       Navigator.pop(context);
     } else {
-      // No previous route — replace so the stack stays clean
       Navigator.pushReplacement(
         context,
         PageRouteBuilder(
           pageBuilder: (_, __, ___) =>
               const PgOwnerNavigationScreen(initialIndex: 1),
-          // Zero-duration avoids flash / black frame
           transitionDuration: Duration.zero,
           reverseTransitionDuration: Duration.zero,
         ),
@@ -153,10 +158,7 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
             title,
             style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           ),
-
           const SizedBox(width: 6),
-
-          // 🔵 COUNT BADGE
           if (count > 0)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -178,11 +180,9 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
     );
   }
 
-  // ── Build ────────────────────────────────────────────────────────────────
-
   @override
   Widget build(BuildContext context) {
-    final visitState = ref.watch(visitProvider);
+    final visitState = ref.watch(ownerVisitProvider);
 
     return Scaffold(
       backgroundColor: const Color(0xffF5F6FA),
@@ -191,34 +191,20 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
         elevation: 0,
         automaticallyImplyLeading: false,
         toolbarHeight: 64,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
+        title: Row(
           children: [
-            Row(
-              children: [
-                IconButton(
-                  icon: const Icon(
-                    Icons.arrow_back,
-                    size: 24,
-                    color: Color(0xFF2F4253),
-                  ),
-                  onPressed: _handleBack,
-                ),
-                const Text(
-                  "Enquiries",
-                  style: TextStyle(
-                    color: Colors.black,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 22,
-                  ),
-                ),
-                // const SizedBox(height: 2),
-                // const Text(
-                //   "Manage your leads and visits",
-                //   style: TextStyle(color: Colors.grey, fontSize: 13),
-                // ),
-              ],
+            IconButton(
+              icon: const Icon(Icons.arrow_back,
+                  size: 24, color: Color(0xFF2F4253)),
+              onPressed: _handleBack,
+            ),
+            const Text(
+              "Enquiries",
+              style: TextStyle(
+                color: Colors.black,
+                fontWeight: FontWeight.bold,
+                fontSize: 22,
+              ),
             ),
           ],
         ),
@@ -271,8 +257,6 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
     );
   }
 
-  // ──────────────────────────── Contacted Tab ────────────────────────────
-
   Widget _buildContactedTab() {
     if (chatLoading) {
       return const Center(
@@ -286,7 +270,6 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
       );
     }
 
-    // Count active conversations
     final activeCount = chats.where((c) => (c["unreadCount"] ?? 0) > 0).length;
 
     return Column(
@@ -306,7 +289,8 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
             color: const Color(0xff2F4253),
             child: ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+              padding:
+                  const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
               itemCount: chats.length,
               separatorBuilder: (_, __) => const SizedBox(height: 0),
               itemBuilder: (_, i) {
@@ -319,13 +303,12 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                 final area = chat["area"] ?? "";
                 final unread = chat["unreadCount"] ?? 0;
 
-                // Build initials (up to 2 chars)
                 final parts = name.trim().split(" ");
                 final initials = parts.length >= 2
                     ? "${parts[0][0]}${parts[1][0]}".toUpperCase()
                     : name.isNotEmpty
-                    ? name[0].toUpperCase()
-                    : "?";
+                        ? name[0].toUpperCase()
+                        : "?";
 
                 return GestureDetector(
                   onTap: () {
@@ -343,9 +326,7 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                   child: Container(
                     margin: const EdgeInsets.symmetric(vertical: 5),
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 14,
-                    ),
+                        horizontal: 14, vertical: 14),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(16),
@@ -359,7 +340,6 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                     ),
                     child: Row(
                       children: [
-                        // Avatar with initials
                         Container(
                           width: 48,
                           height: 48,
@@ -377,14 +357,11 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                             ),
                           ),
                         ),
-
                         const SizedBox(width: 12),
-
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Name + time row
                               Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceBetween,
@@ -400,16 +377,11 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                                   Text(
                                     timeStr,
                                     style: const TextStyle(
-                                      fontSize: 12,
-                                      color: Colors.grey,
-                                    ),
+                                        fontSize: 12, color: Colors.grey),
                                   ),
                                 ],
                               ),
-
                               const SizedBox(height: 3),
-
-                              // Message + unread badge
                               Row(
                                 children: [
                                   Expanded(
@@ -418,9 +390,8 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        fontSize: 13,
-                                        color: Colors.grey.shade600,
-                                      ),
+                                          fontSize: 13,
+                                          color: Colors.grey.shade600),
                                     ),
                                   ),
                                   if (unread > 0) ...[
@@ -445,19 +416,14 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                                   ],
                                 ],
                               ),
-
                               const SizedBox(height: 4),
-
-                              // Property • Area
                               if (propertyName.isNotEmpty)
                                 Text(
                                   area.isNotEmpty
                                       ? "$propertyName • $area"
                                       : propertyName,
                                   style: const TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.grey,
-                                  ),
+                                      fontSize: 12, color: Colors.grey),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -476,9 +442,7 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
     );
   }
 
-  // ── Scheduled Tab ────────────────────────────────────────────────────────
-
-  Widget _buildScheduledTab(AsyncValue visitState) {
+  Widget _buildScheduledTab(AsyncValue<List<dynamic>> visitState) {
     return visitState.when(
       loading: () => const Center(
         child: CircularProgressIndicator(color: Color(0xff0A9B82)),
@@ -495,43 +459,45 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
           padding: const EdgeInsets.all(16),
           itemCount: visits.length,
           itemBuilder: (_, i) {
-            final visit = visits[i];
-            final property = visit["property"] ?? {};
-            final user = visit["user"] ?? {};
+            final visit = visits[i] as Map<String, dynamic>;
+            final property =
+                (visit["property"] ?? {}) as Map<String, dynamic>;
+            final user = (visit["user"] ?? {}) as Map<String, dynamic>;
 
-            final propertyName = property["propertyName"] ?? "Property";
-            final mobile = property["mobileNo"];
-            final userName = user["name"] ?? "User";
+            final propertyName =
+                property["propertyName"]?.toString() ?? "Property";
+            final mobile = property["mobileNo"]?.toString();
+            final userName = user["name"]?.toString() ?? "User";
             final ownerId = property["userId"] ?? 0;
 
             DateTime? dt;
             final rawDate = visit["visitDateTime"];
             if (rawDate != null) {
-              try {
-                dt = DateTime.tryParse(rawDate.toString())?.toLocal();
-              } catch (_) {}
+              dt = DateTime.tryParse(rawDate.toString())?.toLocal();
             }
-            if (dt == null && visit["date"] != null && visit["time"] != null) {
-              try {
-                dt = DateTime.parse("${visit["date"]} ${visit["time"]}");
-              } catch (_) {}
+            if (dt == null &&
+                visit["date"] != null &&
+                visit["time"] != null) {
+              dt = DateTime.tryParse(
+                  "${visit["date"]} ${visit["time"]}");
             }
 
-            final date = dt != null
-                ? DateFormat("EEE, dd MMM").format(dt)
-                : "-";
-            final time = dt != null ? DateFormat("h:mm a").format(dt) : "-";
+            final date =
+                dt != null ? DateFormat("EEE, dd MMM").format(dt) : "-";
+            final time =
+                dt != null ? DateFormat("h:mm a").format(dt) : "-";
 
-            final status = visit["status"] ?? "pending";
-            final isScheduled = status == "pending" || status == "confirmed";
+            final status =
+                (visit["status"] ?? "pending").toString();
+            final isScheduled =
+                status == "pending" || status == "confirmed";
 
-            // Initials
             final parts = userName.trim().split(" ");
             final initials = parts.length >= 2
                 ? "${parts[0][0]}${parts[1][0]}".toUpperCase()
                 : userName.isNotEmpty
-                ? userName[0].toUpperCase()
-                : "U";
+                    ? userName[0].toUpperCase()
+                    : "U";
 
             return Container(
               margin: const EdgeInsets.only(bottom: 14),
@@ -550,7 +516,6 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Header row
                   Row(
                     children: [
                       Container(
@@ -587,19 +552,15 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                             Text(
                               propertyName,
                               style: TextStyle(
-                                color: Colors.grey.shade600,
-                                fontSize: 14,
-                              ),
+                                  color: Colors.grey.shade600,
+                                  fontSize: 14),
                             ),
                           ],
                         ),
                       ),
-                      // Status badge
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 5,
-                        ),
+                            horizontal: 12, vertical: 5),
                         decoration: BoxDecoration(
                           color: isScheduled
                               ? const Color.fromARGB(255, 206, 228, 247)
@@ -619,113 +580,75 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                       ),
                     ],
                   ),
-
                   const SizedBox(height: 14),
-
-                  SizedBox(
+                  Container(
                     width: double.infinity,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF3F4F6),
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: const Color(0xFFE5E7EB)),
-                      ),
-                      child: Row(
-                        children: [
-                          // 📅 LEFT SIDE (Date)
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_today_outlined,
-                                size: 16,
-                                color: Colors.grey.shade700,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                date,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.grey.shade800,
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const Spacer(), // ✅ pushes divider to center
-                          // 🔸 PERFECT CENTER DIVIDER
-                          Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF3F4F6),
+                      borderRadius: BorderRadius.circular(10),
+                      border:
+                          Border.all(color: const Color(0xFFE5E7EB)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(Icons.calendar_today_outlined,
+                            size: 16, color: Colors.grey.shade700),
+                        const SizedBox(width: 6),
+                        Text(
+                          date,
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade800),
+                        ),
+                        const Spacer(),
+                        Container(
                             height: 20,
                             width: 1,
-                            color: Colors.grey.shade400,
-                          ),
-
-                          const Spacer(), // ✅ pushes time to right
-                          // ⏰ RIGHT SIDE (Time)
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.access_time,
-                                size: 16,
-                                color: Colors.grey.shade700,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                time,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.grey.shade800,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const Spacer(), // ✅ pushes time to right
-                        ],
-                      ),
+                            color: Colors.grey.shade400),
+                        const Spacer(),
+                        Icon(Icons.access_time,
+                            size: 16, color: Colors.grey.shade700),
+                        const SizedBox(width: 6),
+                        Text(
+                          time,
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.grey.shade800),
+                        ),
+                        const Spacer(),
+                      ],
                     ),
                   ),
-
                   const SizedBox(height: 12),
-
-                  // Call + Chat buttons
                   Row(
                     children: [
-                      // Call button
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: mobile != null
                               ? () => _call(mobile)
                               : null,
-                          icon: const Icon(
-                            Icons.phone_outlined,
-                            size: 17,
-                            color: Colors.black87,
-                          ),
-                          label: const Text(
-                            "Call",
-                            style: TextStyle(
-                              color: Colors.black87,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                          icon: const Icon(Icons.phone_outlined,
+                              size: 17, color: Colors.black87),
+                          label: const Text("Call",
+                              style: TextStyle(
+                                  color: Colors.black87,
+                                  fontWeight: FontWeight.w600)),
                           style: OutlinedButton.styleFrom(
-                            side: const BorderSide(color: Color(0xffE0E0E0)),
+                            side: const BorderSide(
+                                color: Color(0xffE0E0E0)),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
+                                borderRadius:
+                                    BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 13),
                           ),
                         ),
                       ),
-
                       const SizedBox(width: 10),
-
-                      // Chat button
                       Expanded(
                         child: ElevatedButton.icon(
                           onPressed: () {
@@ -740,24 +663,19 @@ class _EnquiriesScreenState extends ConsumerState<EnquiriesScreen>
                               ),
                             );
                           },
-                          icon: const Icon(
-                            Icons.chat_bubble_outline,
-                            size: 17,
-                            color: Colors.white,
-                          ),
-                          label: const Text(
-                            "Chat",
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
+                          icon: const Icon(Icons.chat_bubble_outline,
+                              size: 17, color: Colors.white),
+                          label: const Text("Chat",
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600)),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xff1A1A2E),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 13),
+                                borderRadius:
+                                    BorderRadius.circular(10)),
+                            padding: const EdgeInsets.symmetric(
+                                vertical: 13),
                             elevation: 0,
                           ),
                         ),

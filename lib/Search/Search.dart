@@ -261,7 +261,7 @@ void initState() {
   // Top tab = Rent
   // Looking For = Full House
   _topTab = 'Rent';
-  _lookingFor = 'Full House';
+  _lookingFor = 'Full House...';
 
   _ctrl.addListener(_onText);
   _focus.addListener(() => setState(() {}));

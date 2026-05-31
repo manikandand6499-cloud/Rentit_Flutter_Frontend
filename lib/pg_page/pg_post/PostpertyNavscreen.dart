@@ -21,7 +21,7 @@ class PostPropertyScreen extends StatefulWidget {
 
 class _PostPropertyScreenState extends State<PostPropertyScreen> {
   // ─── Config ──────────────────────────────────────────────────────────────────
-  final String baseUrl = "http://10.128.3.103:5000";
+  final String baseUrl = "https://rentit-18-05.onrender.com";
 
   // ─── State ───────────────────────────────────────────────────────────────────
   String mainType = "Residential";
@@ -32,9 +32,7 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   // ─── Constants ───────────────────────────────────────────────────────────────
   final List<String> cities = [
     "Chennai",
-    "Coimbatore",
-    "Hyderabad",
-    "Bengaluru",
+   
   ];
 
   final List<Map<String, dynamic>> steps = [
@@ -50,13 +48,9 @@ class _PostPropertyScreenState extends State<PostPropertyScreen> {
   final int currentStep = 0;
 
   // ─── Sub-types per main type ──────────────────────────────────────────────────
-  List<String> get subTypes {
-    if (mainType == "Residential") {
-      return ["Apartment", "PG/Hostel", "Flatmates"];
-    } else {
-      return ["Commercial"];
-    }
-  }
+List<String> get subTypes {
+  return ["Apartment", "PG/Hostel", "Flatmates"];
+}
 
   // ─── Lifecycle ───────────────────────────────────────────────────────────────
   @override
@@ -350,10 +344,17 @@ Future<void> navigateToDetails(String type) async {
   }
 
   Future<void> _onContinue() async {
-    final propertyId = await createBasic(subType);
-    if (propertyId != null) {
-      navigateToDetails(subType);
-    }
+    final selectedType =
+    mainType == "Commercial"
+        ? "Commercial"
+        : subType;
+
+final propertyId =
+    await createBasic(selectedType);
+
+if (propertyId != null) {
+  navigateToDetails(selectedType);
+}
   }
 
   // ─── UI Widgets ──────────────────────────────────────────────────────────────
@@ -588,15 +589,17 @@ Future<void> navigateToDetails(String type) async {
         final isLast = type == "Commercial";
         return Expanded(
           child: GestureDetector(
-            onTap: () {
-              setState(() {
-                mainType = type;
-                // Auto-select first sub-type when switching main type
-                subType = type == "Residential"
-                    ? "Apartment"
-                    : "Commercial";
-              });
-            },
+           onTap: () {
+  setState(() {
+    mainType = type;
+
+    if (type == "Residential") {
+      subType = "Apartment";
+    } else {
+      subType = "Commercial";
+    }
+  });
+},
             child: Container(
               margin: EdgeInsets.only(right: isLast ? 0 : 10),
               padding: const EdgeInsets.symmetric(vertical: 13),
@@ -754,9 +757,11 @@ Future<void> navigateToDetails(String type) async {
                           const SizedBox(height: 24),
 
                           // Sub type
-                          _sectionLabel("Property Type"),
-                          const SizedBox(height: 10),
-                          _subTypeSelector(),
+                          if (mainType == "Residential") ...[
+  _sectionLabel("Property Type"),
+  const SizedBox(height: 10),
+  _subTypeSelector(),
+],
                         ],
                       ),
                     ),

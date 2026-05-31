@@ -13,7 +13,7 @@ class PostPropertyContactScreen extends StatefulWidget {
 }
 
 class _PostPropertyContactScreenState extends State<PostPropertyContactScreen> {
-  final String baseUrl = "http://10.128.3.103:5000";
+  final String baseUrl = "https://rentit-18-05.onrender.com";
 
   bool loading = false;
 

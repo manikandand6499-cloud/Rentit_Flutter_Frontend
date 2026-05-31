@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-const String _pgBaseUrl = "http://10.128.3.103:5000";
+const String _pgBaseUrl = "https://rentit-18-05.onrender.com";
 
 // ─────────────────────────────────────────────────────────────
 //  MODEL

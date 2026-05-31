@@ -28,7 +28,7 @@ class _ChatListScreenState extends State<ChatListScreen>
   late Animation<double> _fadeAnimation;
   late Animation<double> _searchBarAnimation;
 
-  final String baseUrl = "http://10.128.3.103:5000";
+  final String baseUrl = "https://rentit-18-05.onrender.com";
   final Map<String, String> headers = {"Content-Type": "application/json"};
 
   // Color palette

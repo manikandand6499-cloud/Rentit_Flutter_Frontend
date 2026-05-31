@@ -1,831 +1,732 @@
-// AiSearchSheet.dart
-// lib/main/AiSearchSheet.dart
-// ─────────────────────────────────────────────────────────────────────────────
-// Enhanced AI Search Bottom Sheet
-// Features:
-//   • Voice-to-text (mic) with visual feedback
-//   • Multilingual: Tamil, Tanglish, Hindi, Telugu, Kannada, English
-//   • Smart suggestions per language
-//   • Animated listening indicator
-//   • Search history
-//   • Language auto-detect hints
-// ─────────────────────────────────────────────────────────────────────────────
+// chat_screen.dart
 
 import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:just_audio/just_audio.dart';
+import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
-import 'package:rentit/main/ViewAllpropertys.dart';
 
-const String _baseUrl = "http://10.128.3.103:5000";
+// =============================================
+// CONSTANTS
+// =============================================
 
-// ─── Colors (matches app theme) ──────────────────────────────────────────────
-const Color _kGreen = Color(0xFF0A7C66);
-const Color _kGreenLight = Color(0xFFF0FAF4);
-const Color _kGreenMid = Color(0xFFD1FAE5);
-const Color _kGreenDark = Color(0xFF085F4E);
-const Color _kText = Color(0xFF1A1A2E);
-const Color _kText2 = Color(0xFF4B5563);
-const Color _kText3 = Color(0xFF9CA3AF);
-const Color _kBorder = Color(0xFFE5E7EB);
-const Color _kBg = Color(0xFFF5F6F8);
-const Color _kRed = Color(0xFFEF4444);
+const String _kBaseUrl = 'https://ai-backend-phgm.onrender.com';
 
-// ─── Quick suggestion chips ───────────────────────────────────────────────────
-const List<Map<String, String>> kSuggestions = [
-  // English
-  {"text": "Girls PG with food near OMR", "lang": "EN"},
-  {"text": "2 sharing PG under ₹8000", "lang": "EN"},
-  {"text": "PG with WiFi near metro", "lang": "EN"},
-  {"text": "Boys hostel with AC Chennai", "lang": "EN"},
-  // Tanglish
-  {"text": "OMR la 2 share pg venum food saathe", "lang": "TN"},
-  {"text": "Velachery la girls pg venum 8k budget", "lang": "TN"},
-  {"text": "AC room pg venum wifi saathe", "lang": "TN"},
-  {"text": "Ponnu pg Chennai 10k budget", "lang": "TN"},
-  // Hindi
-  {"text": "Delhi mein girls PG chahiye wifi ke saath", "lang": "HI"},
-  {"text": "2 sharing PG 8000 se kam chahiye", "lang": "HI"},
-  // Telugu
-  {"text": "Hyderabad lo PG kavali food tho", "lang": "TE"},
-  {"text": "2 share pg Gachibowli lo wifi tho", "lang": "TE"},
-  // Kannada
-  {"text": "Bangalore alli PG beku AC room", "lang": "KN"},
-  {"text": "Koramangala alli girls PG beku", "lang": "KN"},
+const _kPrimary    = Color(0xFFFFD76F);
+const _kAccent     = Color(0xFFFFB347);
+const _kBg         = Color(0xFF0B0B10);
+const _kSurface    = Color(0x14FFFFFF); // rgba(255,255,255,0.08)
+const _kBorder     = Color(0x14FFFFFF);
+const _kUserText   = Color(0xFF111111);
+const _kBotText    = Colors.white;
+
+const _kLanguages = [
+  {'code': 'en', 'locale': 'en_IN', 'label': 'English'},
+  {'code': 'ta', 'locale': 'ta_IN', 'label': 'Tamil'},
+  {'code': 'hi', 'locale': 'hi_IN', 'label': 'Hindi'},
+  {'code': 'te', 'locale': 'te_IN', 'label': 'Telugu'},
+  {'code': 'kn', 'locale': 'kn_IN', 'label': 'Kannada'},
 ];
 
-// ─── Language tab data ────────────────────────────────────────────────────────
-const List<Map<String, dynamic>> kLangTabs = [
-  {"label": "All", "code": null},
-  {"label": "English", "code": "EN"},
-  {"label": "தமிழ்", "code": "TN"},
-  {"label": "हिंदी", "code": "HI"},
-  {"label": "తెలుగు", "code": "TE"},
-  {"label": "ಕನ್ನಡ", "code": "KN"},
-];
+// =============================================
+// DATA MODEL
+// =============================================
 
-class AiSearchSheet extends StatefulWidget {
-  const AiSearchSheet({super.key});
+class ChatMessage {
+  final String text;
+  final bool isUser;
 
-  @override
-  State<AiSearchSheet> createState() => _AiSearchSheetState();
+  const ChatMessage({required this.text, required this.isUser});
 }
 
-class _AiSearchSheetState extends State<AiSearchSheet>
+// =============================================
+// ENTRY POINT  (use this in main.dart)
+// =============================================
+//
+//  void main() {
+//    runApp(const MaterialApp(
+//      debugShowCheckedModeBanner: false,
+//      home: ChatScreen(),
+//    ));
+//  }
+
+// =============================================
+// CHAT SCREEN
+// =============================================
+
+class Aisearchsheet extends StatefulWidget {
+  const Aisearchsheet({super.key, required propertyId, required ownerId});
+
+  @override
+  State<Aisearchsheet> createState() => _AisearchsheetState();
+}
+
+class _AisearchsheetState extends State<Aisearchsheet>
     with TickerProviderStateMixin {
-  final TextEditingController _ctrl = TextEditingController();
+
+  // ── State ────────────────────────────────
+  final List<ChatMessage> _messages = [
+    const ChatMessage(
+      text: 'Welcome to Real Estate AI Assistant',
+      isUser: false,
+    ),
+  ];
+
+  final TextEditingController _inputCtrl = TextEditingController();
+  final ScrollController       _scrollCtrl = ScrollController();
+
+  bool   _loading      = false;
+  bool   _isListening  = false;
+  String _selectedLang = 'en';
+
+  // userId — replace with real auth value if needed
+  final int _userId = 1;
+
+  // ── Speech ───────────────────────────────
   final SpeechToText _speech = SpeechToText();
-
-  bool _loading = false;
-  bool _listening = false;
   bool _speechAvailable = false;
-  String _micStatus = "";
-  String _selectedLang = ""; // "" = All
-  String? _errorMsg;
 
-  late AnimationController _pulseCtrl;
-  late Animation<double> _pulseAnim;
-  late AnimationController _waveCtrl;
+  // ── Audio ────────────────────────────────
+  final AudioPlayer _audioPlayer = AudioPlayer();
 
-  // Recent searches (in-memory)
-  final List<String> _history = [];
+  // ── Typing-dot animation ─────────────────
+  late final AnimationController _dotCtrl;
+  late final Animation<double>   _dotAnim;
+
+  // ── Particles ────────────────────────────
+  final List<_Particle> _particles =
+      List.generate(70, (_) => _Particle());
 
   @override
   void initState() {
     super.initState();
-    _initSpeech();
 
-    _pulseCtrl = AnimationController(
+    // Typing dots animation
+    _dotCtrl = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
 
-    _pulseAnim = Tween<double>(
-      begin: 1.0,
-      end: 1.25,
-    ).animate(CurvedAnimation(parent: _pulseCtrl, curve: Curves.easeInOut));
+    _dotAnim = Tween<double>(begin: 0.2, end: 1.0).animate(
+      CurvedAnimation(parent: _dotCtrl, curve: Curves.easeInOut),
+    );
 
-    _waveCtrl = AnimationController(
+    _initSpeech();
+  }
+
+Future<void> _initSpeech() async {
+
+  _speechAvailable = await _speech.initialize();
+
+  if (!mounted) return;
+
+  setState(() {});
+}
+
+  @override
+  void dispose() {
+    _inputCtrl.dispose();
+    _scrollCtrl.dispose();
+    _dotCtrl.dispose();
+    _audioPlayer.dispose();
+    super.dispose();
+  }
+
+  // =============================================
+  // SCROLL TO BOTTOM
+  // =============================================
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollCtrl.hasClients) {
+        _scrollCtrl.animateTo(
+          _scrollCtrl.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOut,
+        );
+      }
+    });
+  }
+
+  // =============================================
+  // SEND MESSAGE
+  // =============================================
+
+  Future<void> _sendMessage([String? customText]) async {
+    final text = (customText ?? _inputCtrl.text).trim();
+    if (text.isEmpty) return;
+
+    setState(() {
+      _messages.add(ChatMessage(text: text, isUser: true));
+      _loading = true;
+    });
+
+    _inputCtrl.clear();
+    _scrollToBottom();
+
+   try {
+
+final res = await http.post(
+  Uri.parse('$_kBaseUrl/chat'),
+
+  headers: {
+    'Content-Type': 'application/json'
+  },
+
+  body: jsonEncode({
+    'message': text,
+    'userId': _userId,
+    'language': _selectedLang,
+  }),
+);
+
+  print("STATUS => ${res.statusCode}");
+  print("BODY => ${res.body}");
+
+  if (res.statusCode != 200) {
+    throw Exception(
+      "Backend Error => ${res.body}"
+    );
+  }
+
+  final data =
+      jsonDecode(res.body);
+
+  setState(() {
+
+    _loading = false;
+
+    _messages.add(
+      ChatMessage(
+        text: data['reply']
+              ?.toString()
+              ?? 'No response',
+        isUser: false,
+      ),
+    );
+  });
+
+} catch (e, stack) {
+
+  print("ERROR => $e");
+  print("STACK => $stack");
+
+  setState(() {
+
+    _loading = false;
+
+    _messages.add(
+      ChatMessage(
+        text: 'Server Error. Please try again.',
+        isUser: false,
+      ),
+    );
+  });
+
+  _scrollToBottom();
+}
+  }
+
+  // =============================================
+  // VOICE INPUT
+  // =============================================
+
+  Future<void> _toggleVoice() async {
+    if (!_speechAvailable) {
+      _showSnack('Voice recognition not available on this device.');
+      return;
+    }
+
+    if (_isListening) {
+      await _speech.stop();
+      setState(() => _isListening = false);
+      return;
+    }
+
+    // Map selected lang code → locale
+    final locale = _kLanguages
+        .firstWhere(
+          (l) => l['code'] == _selectedLang,
+          orElse: () => _kLanguages.first,
+        )['locale']!;
+
+    setState(() => _isListening = true);
+
+    await _speech.listen(
+      localeId: locale,
+      onResult: (SpeechRecognitionResult result) {
+        if (result.finalResult) {
+          if (!mounted) return;
+          setState(() => _isListening = false);
+          _sendMessage(result.recognizedWords);
+        }
+      },
+      cancelOnError: true,
+      listenFor: const Duration(seconds: 30),
+    );
+  }
+
+  void _showSnack(String msg) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  // =============================================
+  // BUILD
+  // =============================================
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: _kBg,
+      body: Stack(
+        children: [
+          // ── Particle background ──────────────
+          const _ParticleCanvas(),
+
+          // ── Main UI ─────────────────────────
+          SafeArea(
+            child: Column(
+              children: [
+                _buildHeader(),
+                Expanded(child: _buildChatArea()),
+                _buildInputBar(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // =============================================
+  // HEADER
+  // =============================================
+
+  Widget _buildHeader() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        border: Border(
+          bottom: BorderSide(color: _kBorder, width: 1),
+        ),
+      ),
+      child: Row(
+        children: [
+          // Title
+          const Text(
+            'Real Estate AI',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+
+          const Spacer(),
+
+          // Language selector
+          _buildLangDropdown(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLangDropdown() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1F1F2E),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _kBorder),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: _selectedLang,
+          dropdownColor: const Color(0xFF1F1F2E),
+          style: const TextStyle(color: _kPrimary, fontSize: 14),
+          icon: const Icon(Icons.arrow_drop_down, color: _kPrimary),
+          items: _kLanguages.map((lang) {
+            return DropdownMenuItem<String>(
+              value: lang['code']!,
+              child: Text(lang['label']!),
+            );
+          }).toList(),
+          onChanged: (val) {
+            if (val != null) setState(() => _selectedLang = val);
+          },
+        ),
+      ),
+    );
+  }
+
+  // =============================================
+  // CHAT AREA
+  // =============================================
+
+  Widget _buildChatArea() {
+    return ListView.builder(
+      controller: _scrollCtrl,
+      padding: const EdgeInsets.all(20),
+      itemCount: _messages.length + (_loading ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (_loading && index == _messages.length) {
+          return _buildTypingIndicator();
+        }
+        return _buildMessageBubble(_messages[index]);
+      },
+    );
+  }
+
+  Widget _buildMessageBubble(ChatMessage msg) {
+    final isUser = msg.isUser;
+
+    return Align(
+      alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.of(context).size.width * 0.72,
+        ),
+        decoration: BoxDecoration(
+          gradient: isUser
+              ? const LinearGradient(
+                  colors: [_kPrimary, _kAccent],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                )
+              : null,
+          color: isUser ? null : Colors.white.withOpacity(0.08),
+          borderRadius: BorderRadius.only(
+            topLeft:     const Radius.circular(16),
+            topRight:    const Radius.circular(16),
+            bottomLeft:  Radius.circular(isUser ? 16 : 4),
+            bottomRight: Radius.circular(isUser ? 4 : 16),
+          ),
+          border: isUser
+              ? null
+              : Border.all(color: Colors.white.withOpacity(0.08)),
+        ),
+        child: Text(
+          msg.text,
+          style: TextStyle(
+            color: isUser ? _kUserText : _kBotText,
+            fontSize: 14.5,
+            height: 1.45,
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ── Typing dots ─────────────────────────────
+
+  Widget _buildTypingIndicator() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Row(
+        children: List.generate(3, (i) {
+          return _TypingDot(controller: _dotCtrl, delay: i * 0.15);
+        }),
+      ),
+    );
+  }
+
+  // =============================================
+  // INPUT BAR
+  // =============================================
+
+  Widget _buildInputBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.04),
+        border: Border(
+          top: BorderSide(color: _kBorder, width: 1),
+        ),
+      ),
+      child: Row(
+        children: [
+          // Text input
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: Colors.white.withOpacity(0.1)),
+              ),
+              child: TextField(
+                controller: _inputCtrl,
+                style: const TextStyle(color: Colors.white, fontSize: 14),
+                decoration: InputDecoration(
+                  hintText: 'Ask about properties, PG, visits...',
+                  hintStyle: TextStyle(
+                    color: Colors.white.withOpacity(0.38),
+                    fontSize: 14,
+                  ),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 14,
+                  ),
+                  border: InputBorder.none,
+                ),
+                onSubmitted: (_) => _sendMessage(),
+                textInputAction: TextInputAction.send,
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 8),
+
+          // Mic button
+          _IconBtn(
+            onTap: _toggleVoice,
+            active: _isListening,
+            child: _isListening
+                ? const _PulsingMic()
+                : const Icon(Icons.mic_rounded, color: Colors.white, size: 20),
+          ),
+
+          const SizedBox(width: 8),
+
+          // Send button
+          GestureDetector(
+            onTap: () => _sendMessage(),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [_kPrimary, _kAccent],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: const Text(
+                'Send',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: _kUserText,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// =============================================
+// TYPING DOT WIDGET
+// =============================================
+
+class _TypingDot extends StatelessWidget {
+  final AnimationController controller;
+  final double delay;
+
+  const _TypingDot({required this.controller, required this.delay});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: controller,
+      builder: (_, __) {
+        // Each dot shifts phase using delay
+        final phase = (controller.value + delay) % 1.0;
+        final opacity = 0.2 + 0.8 * (0.5 - (phase - 0.5).abs()) * 2;
+        return Container(
+          margin: const EdgeInsets.only(right: 5),
+          child: Text(
+            '•',
+            style: TextStyle(
+              fontSize: 28,
+              color: _kPrimary.withOpacity(opacity.clamp(0.2, 1.0)),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// =============================================
+// PULSING MIC (listening state)
+// =============================================
+
+class _PulsingMic extends StatefulWidget {
+  const _PulsingMic();
+
+  @override
+  State<_PulsingMic> createState() => _PulsingMicState();
+}
+
+class _PulsingMicState extends State<_PulsingMic>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(milliseconds: 700),
+    )..repeat(reverse: true);
+    _scale = Tween<double>(begin: 0.85, end: 1.15).animate(
+      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
+    );
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ScaleTransition(
+      scale: _scale,
+      child: const Icon(Icons.mic_rounded, color: _kPrimary, size: 20),
+    );
+  }
+}
+
+// =============================================
+// ICON BUTTON WRAPPER
+// =============================================
+
+class _IconBtn extends StatelessWidget {
+  final VoidCallback onTap;
+  final Widget child;
+  final bool active;
+
+  const _IconBtn({
+    required this.onTap,
+    required this.child,
+    this.active = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: active
+              ? _kPrimary.withOpacity(0.15)
+              : Colors.white.withOpacity(0.06),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: active
+                ? _kPrimary.withOpacity(0.4)
+                : Colors.white.withOpacity(0.1),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}
+
+// =============================================
+// PARTICLE SYSTEM  (mirrors ParticleCanvas)
+// =============================================
+
+class _Particle {
+  late double x, y, size, speedX, speedY;
+  final Random _rng = Random();
+
+  _Particle() {
+    _reset(800, 1200);
+  }
+
+  void _reset(double w, double h) {
+    x      = _rng.nextDouble() * w;
+    y      = _rng.nextDouble() * h;
+    size   = _rng.nextDouble() * 2 + 1;
+    speedX = (_rng.nextDouble() - 0.5) * 0.5;
+    speedY = (_rng.nextDouble() - 0.5) * 0.5;
+  }
+
+  void update(double w, double h) {
+    x += speedX;
+    y += speedY;
+    if (x > w) x = 0;
+    if (x < 0) x = w;
+    if (y > h) y = 0;
+    if (y < 0) y = h;
+  }
+}
+
+class _ParticleCanvas extends StatefulWidget {
+  const _ParticleCanvas();
+
+  @override
+  State<_ParticleCanvas> createState() => _ParticleCanvasState();
+}
+
+class _ParticleCanvasState extends State<_ParticleCanvas>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  final List<_Particle> _particles =
+      List.generate(70, (_) => _Particle());
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 1),
     )..repeat();
   }
 
   @override
   void dispose() {
     _ctrl.dispose();
-    _pulseCtrl.dispose();
-    _waveCtrl.dispose();
-    _speech.stop();
     super.dispose();
-  }
-
-  Future<void> _initSpeech() async {
-    try {
-      _speechAvailable = await _speech.initialize(
-        onStatus: (status) {
-          if (status == 'done' || status == 'notListening') {
-            setState(() {
-              _listening = false;
-              _micStatus = "";
-            });
-          }
-        },
-        onError: (err) {
-          setState(() {
-            _listening = false;
-            _micStatus = "";
-          });
-        },
-      );
-      setState(() {});
-    } catch (_) {
-      _speechAvailable = false;
-    }
-  }
-
-  Future<void> _toggleMic() async {
-    if (!_speechAvailable) {
-      setState(() => _micStatus = "Microphone not available");
-      return;
-    }
-
-    if (_listening) {
-      await _speech.stop();
-      setState(() {
-        _listening = false;
-        _micStatus = "";
-      });
-      return;
-    }
-
-    setState(() {
-      _listening = true;
-      _micStatus = "Listening... speak now";
-      _errorMsg = null;
-    });
-
-    await _speech.listen(
-      onResult: (result) {
-        setState(() {
-          _ctrl.text = result.recognizedWords;
-          _ctrl.selection = TextSelection.fromPosition(
-            TextPosition(offset: _ctrl.text.length),
-          );
-          if (result.finalResult) {
-            _listening = false;
-            _micStatus = "Got it! Tap search 🎯";
-          }
-        });
-      },
-      listenFor: const Duration(seconds: 15),
-      pauseFor: const Duration(seconds: 3),
-      // Support Indian languages
-      localeId: 'en_IN',
-      cancelOnError: false,
-      partialResults: true,
-    );
-  }
-
-  Future<void> _search([String? overrideQuery]) async {
-    final q = (overrideQuery ?? _ctrl.text).trim();
-    if (q.isEmpty) {
-      setState(() => _errorMsg = "Please type or speak your requirement");
-      return;
-    }
-
-    setState(() {
-      _loading = true;
-      _errorMsg = null;
-    });
-
-    // Stop mic if running
-    if (_listening) {
-      await _speech.stop();
-      setState(() => _listening = false);
-    }
-
-    try {
-      final res = await http.post(
-        Uri.parse("$_baseUrl/ai/search"),
-        headers: {"Content-Type": "application/json"},
-        body: jsonEncode({"query": q}),
-      );
-
-      if (res.statusCode != 200 && res.statusCode != 201) {
-        throw Exception("Server error: ${res.statusCode}");
-      }
-
-      final data = jsonDecode(res.body);
-      final filters = data["filters"] ?? {};
-
-      debugPrint("🔍 AI FILTERS: $filters");
-
-      // Add to history
-      if (!_history.contains(q)) {
-        _history.insert(0, q);
-        if (_history.length > 5) _history.removeLast();
-      }
-
-      if (!mounted) return;
-      Navigator.pop(context);
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => AllPropertiesScreen(
-            queryParams: {
-              "search": q,
-              "locality": (filters["locality"] ?? "").toString(),
-              "city": (filters["city"] ?? "").toString(),
-              "pgFor": _mapGender(filters["gender"]),
-              "roomType": _extractRoomType(filters["roomType"]),
-              "maxPrice": (filters["maxPrice"] ?? "").toString(),
-              "food": filters["foodIncluded"] == true ? "true" : "",
-              "amenities": (filters["pgAmenities"] as List<dynamic>? ?? [])
-                  .join(","),
-            },
-          ),
-        ),
-      );
-    } catch (e) {
-      debugPrint("AI ERROR: $e");
-      setState(() => _errorMsg = "Search failed. Please try again.");
-    } finally {
-      if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  String _mapGender(dynamic g) {
-    if (g == null) return "Anyone";
-    final s = g.toString().toLowerCase();
-    if (s == 'girls' || s == 'female') return 'Girls';
-    if (s == 'boys' || s == 'male') return 'Boys';
-    return 'Anyone';
-  }
-
-  String _extractRoomType(dynamic rt) {
-    if (rt == null) return "";
-    if (rt is List && rt.isNotEmpty) return rt[0].toString();
-    return rt.toString();
-  }
-
-  List<Map<String, String>> get _filteredSuggestions {
-    if (_selectedLang.isEmpty) return kSuggestions;
-    return kSuggestions.where((s) => s["lang"] == _selectedLang).toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      child: DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.88,
-        maxChildSize: 0.95,
-        minChildSize: 0.5,
-        builder: (ctx, scrollCtrl) => Column(
-          children: [
-            // ── Drag handle ──
-            Container(
-              margin: const EdgeInsets.only(top: 12, bottom: 4),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: _kBorder,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-
-            // ── Header ──
-            _buildHeader(),
-
-            const Divider(color: _kBorder, height: 1),
-
-            // ── Mic status ──
-            if (_listening || _micStatus.isNotEmpty) _buildMicBanner(),
-
-            // ── Search input ──
-            _buildSearchInput(),
-
-            // ── Error ──
-            if (_errorMsg != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                child: Row(
-                  children: [
-                    const Icon(Icons.error_outline, color: _kRed, size: 14),
-                    const SizedBox(width: 6),
-                    Text(
-                      _errorMsg!,
-                      style: const TextStyle(fontSize: 12, color: _kRed),
-                    ),
-                  ],
-                ),
-              ),
-
-            // ── Lang tabs ──
-            _buildLangTabs(),
-
-            // ── Suggestions + History ──
-            Expanded(
-              child: SingleChildScrollView(
-                controller: scrollCtrl,
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_history.isNotEmpty) _buildHistory(),
-                    _buildSuggestions(),
-                    const SizedBox(height: 8),
-                    _buildTips(),
-                  ],
-                ),
-              ),
-            ),
-
-            // ── Search button ──
-            _buildSearchBtn(),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 8, 12, 8),
-    child: Row(
-      children: [
-        Container(
-          width: 36,
-          height: 36,
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFF0A7C66), Color(0xFF06B6A0)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: const Center(
-            child: Icon(Icons.auto_awesome, color: Colors.white, size: 18),
-          ),
-        ),
-        const SizedBox(width: 10),
-        const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              "Rentit AI",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: _kText,
-              ),
-            ),
-            Text(
-              "Search in any language",
-              style: TextStyle(fontSize: 11, color: _kText3),
-            ),
-          ],
-        ),
-        const Spacer(),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-          decoration: BoxDecoration(
-            color: _kGreenLight,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: _kGreenMid),
-          ),
-          child: const Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.circle, color: _kGreen, size: 6),
-              SizedBox(width: 4),
-              Text(
-                "Powered by Gemini",
-                style: TextStyle(
-                  fontSize: 10,
-                  color: _kGreenDark,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 6),
-        IconButton(
-          onPressed: () => Navigator.pop(context),
-          icon: const Icon(Icons.close, size: 20, color: _kText2),
-        ),
-      ],
-    ),
-  );
-
-  Widget _buildMicBanner() => AnimatedContainer(
-    duration: const Duration(milliseconds: 200),
-    margin: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-    decoration: BoxDecoration(
-      color: _listening ? const Color(0xFFFFF0F0) : const Color(0xFFF0FAF4),
-      border: Border.all(
-        color: _listening ? _kRed.withOpacity(0.4) : _kGreenMid,
-      ),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Row(
-      children: [
-        if (_listening) ...[
-          AnimatedBuilder(
-            animation: _pulseAnim,
-            builder: (_, __) => Transform.scale(
-              scale: _pulseAnim.value,
-              child: const Icon(Icons.mic, color: _kRed, size: 18),
-            ),
-          ),
-        ] else ...[
-          const Icon(Icons.check_circle_outline, color: _kGreen, size: 18),
-        ],
-        const SizedBox(width: 8),
-        Expanded(
-          child: Text(
-            _micStatus,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: _listening ? _kRed : _kGreenDark,
-            ),
-          ),
-        ),
-        if (_listening)
-          GestureDetector(
-            onTap: _toggleMic,
-            child: const Text(
-              "Stop",
-              style: TextStyle(
-                fontSize: 12,
-                color: _kRed,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
-
-  Widget _buildSearchInput() => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-    child: Container(
-      decoration: BoxDecoration(
-        color: _kBg,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: _listening ? _kRed : _kBorder,
-          width: _listening ? 2 : 1.5,
-        ),
-        boxShadow: _listening
-            ? [
-                BoxShadow(
-                  color: _kRed.withOpacity(0.1),
-                  blurRadius: 12,
-                  spreadRadius: 2,
-                ),
-              ]
-            : [],
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _ctrl,
-              style: const TextStyle(fontSize: 14, color: _kText),
-              maxLines: 3,
-              minLines: 1,
-              decoration: InputDecoration(
-                hintText: _listening
-                    ? "Listening..."
-                    : "Type in Tamil, English, Hindi, Telugu...",
-                hintStyle: TextStyle(
-                  fontSize: 13,
-                  color: _listening ? _kRed.withOpacity(0.6) : _kText3,
-                ),
-                border: InputBorder.none,
-                contentPadding: const EdgeInsets.fromLTRB(14, 12, 4, 12),
-              ),
-              onChanged: (_) => setState(() => _errorMsg = null),
-              onSubmitted: (_) => _search(),
-            ),
-          ),
-          // Clear button
-          if (_ctrl.text.isNotEmpty)
-            GestureDetector(
-              onTap: () => setState(() {
-                _ctrl.clear();
-                _errorMsg = null;
-              }),
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 6),
-                child: Icon(Icons.close, size: 18, color: _kText3),
-              ),
-            ),
-          // Mic button
-          GestureDetector(
-            onTap: _toggleMic,
-            child: Container(
-              margin: const EdgeInsets.all(6),
-              width: 40,
-              height: 40,
-              decoration: BoxDecoration(
-                color: _listening ? _kRed : _kGreen,
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: [
-                  BoxShadow(
-                    color: (_listening ? _kRed : _kGreen).withOpacity(0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Icon(
-                _listening ? Icons.stop_rounded : Icons.mic,
-                color: Colors.white,
-                size: 20,
-              ),
-            ),
-          ),
-        ],
-      ),
-    ),
-  );
-
-  Widget _buildLangTabs() => SizedBox(
-    height: 36,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      itemCount: kLangTabs.length,
-      separatorBuilder: (_, __) => const SizedBox(width: 8),
-      itemBuilder: (_, i) {
-        final tab = kLangTabs[i];
-        final code = tab["code"] as String?;
-        final isActive = _selectedLang == (code ?? "");
-        return GestureDetector(
-          onTap: () => setState(() => _selectedLang = code ?? ""),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-            decoration: BoxDecoration(
-              color: isActive ? _kGreen : Colors.white,
-              border: Border.all(
-                color: isActive ? _kGreen : _kBorder,
-                width: 1.5,
-              ),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              tab["label"] as String,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: isActive ? Colors.white : _kText2,
-              ),
-            ),
-          ),
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (ctx, _) {
+        final size = MediaQuery.of(ctx).size;
+        for (final p in _particles) {
+          p.update(size.width, size.height);
+        }
+        return CustomPaint(
+          painter: _ParticlePainter(_particles),
+          size: size,
         );
       },
-    ),
-  );
+    );
+  }
+}
 
-  Widget _buildHistory() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const Padding(
-        padding: EdgeInsets.only(bottom: 8),
-        child: Row(
-          children: [
-            Icon(Icons.history, size: 14, color: _kText3),
-            SizedBox(width: 5),
-            Text(
-              "RECENT SEARCHES",
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: _kText3,
-                letterSpacing: 0.6,
-              ),
-            ),
-          ],
-        ),
-      ),
-      ..._history.map(
-        (h) => GestureDetector(
-          onTap: () {
-            _ctrl.text = h;
-            _search(h);
-          },
-          child: Container(
-            margin: const EdgeInsets.only(bottom: 6),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: _kBg,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: _kBorder),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.history, size: 14, color: _kText3),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    h,
-                    style: const TextStyle(fontSize: 13, color: _kText2),
-                  ),
-                ),
-                const Icon(Icons.north_west, size: 14, color: _kText3),
-              ],
-            ),
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-    ],
-  );
+class _ParticlePainter extends CustomPainter {
+  final List<_Particle> particles;
+  _ParticlePainter(this.particles);
 
-  Widget _buildSuggestions() => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const Padding(
-        padding: EdgeInsets.only(bottom: 10),
-        child: Row(
-          children: [
-            Icon(Icons.lightbulb_outline, size: 14, color: _kText3),
-            SizedBox(width: 5),
-            Text(
-              "TRY THESE",
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w700,
-                color: _kText3,
-                letterSpacing: 0.6,
-              ),
-            ),
-          ],
-        ),
-      ),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: _filteredSuggestions.map((s) {
-          return GestureDetector(
-            onTap: () {
-              setState(() {
-                _ctrl.text = s["text"]!;
-                _errorMsg = null;
-              });
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                border: Border.all(color: _kBorder, width: 1.5),
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 4,
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 5,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _kGreenLight,
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      s["lang"]!,
-                      style: const TextStyle(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                        color: _kGreenDark,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    s["text"]!,
-                    style: const TextStyle(fontSize: 12, color: _kText2),
-                  ),
-                ],
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    ],
-  );
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = const Color(0x80FFD778); // rgba(255,215,120,0.5)
 
-  Widget _buildTips() => Container(
-    margin: const EdgeInsets.only(top: 16),
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        colors: [Color(0xFFF0FAF4), Color(0xFFE8F9F5)],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: _kGreenMid),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Row(
-          children: [
-            Icon(Icons.tips_and_updates_outlined, size: 14, color: _kGreen),
-            SizedBox(width: 6),
-            Text(
-              "Search Tips",
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: _kGreenDark,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        for (final tip in [
-          "🎤 Tap mic and speak in your language",
-          "🌐 Works in Tamil, Hindi, Telugu, Kannada",
-          "💰 Say budget like '8k' or '₹8000'",
-          "📍 Mention area: 'OMR la', 'near metro'",
-          "🍽 Say 'with food' or 'saaptaadu venum'",
-        ])
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(
-              tip,
-              style: const TextStyle(fontSize: 11, color: _kText2),
-            ),
-          ),
-      ],
-    ),
-  );
+    for (final p in particles) {
+      canvas.drawCircle(Offset(p.x, p.y), p.size, paint);
+    }
+  }
 
-  Widget _buildSearchBtn() => Container(
-    padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
-    decoration: const BoxDecoration(
-      color: Colors.white,
-      border: Border(top: BorderSide(color: _kBorder)),
-    ),
-    child: SizedBox(
-      width: double.infinity,
-      height: 50,
-      child: ElevatedButton(
-        onPressed: _loading ? null : () => _search(),
-        style: ElevatedButton.styleFrom(
-          backgroundColor: _kGreen,
-          disabledBackgroundColor: _kGreen.withOpacity(0.6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-          elevation: 0,
-        ),
-        child: _loading
-            ? const SizedBox(
-                width: 22,
-                height: 22,
-                child: CircularProgressIndicator(
-                  color: Colors.white,
-                  strokeWidth: 2.5,
-                ),
-              )
-            : const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.auto_awesome, color: Colors.white, size: 18),
-                  SizedBox(width: 8),
-                  Text(
-                    "Search with AI",
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-      ),
-    ),
-  );
+  @override
+  bool shouldRepaint(_ParticlePainter old) => true;
 }

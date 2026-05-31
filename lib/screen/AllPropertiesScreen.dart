@@ -19,7 +19,7 @@ class _AllPropertiesScreenState extends State<AllPropertiesScreen> {
   String searchQuery = '';
   String selectedFilter = 'All';
 
-  static const String baseUrl = "http://10.128.3.103:5000";
+  static const String baseUrl = "https://rentit-18-05.onrender.com";
                 
 
   final List<String> filters = [

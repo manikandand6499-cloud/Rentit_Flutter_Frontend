@@ -1,9 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Apartment_premium_filter_screen.dart
-// Premium filter screen — location, area, property age, show-only, bathroom,
-// floors, amenities, nearby facilities, house rules, advanced sort.
-// Saves preferences to backend and returns updated model via onApply callback.
-// ─────────────────────────────────────────────────────────────────────────────
+
 
 import 'dart:async';
 import 'dart:convert';
@@ -85,7 +82,7 @@ const List<String> _kShowOnly = [
 ];
 
 const String _kGoogleApiKey = 'YOUR_GOOGLE_API_KEY';
-const String _kBaseUrl      = 'http://10.128.3.103:5000';
+const String _kBaseUrl      = "https://rentit-18-05.onrender.com";
 
 // ─────────────────────────────────────────────────────────────────────────────
 //  AUTOCOMPLETE MODEL

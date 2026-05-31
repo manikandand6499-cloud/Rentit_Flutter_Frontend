@@ -1,4 +1,4 @@
-// CommercialPropertydetails.dart
+// CommercialPropertyDetails.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -14,7 +14,7 @@ class CommercialPropertyDetailsScreen extends StatefulWidget {
 
 class _CommercialPropertyDetailsScreenState
     extends State<CommercialPropertyDetailsScreen> {
-  static const String _apiBase = "http://10.128.3.103:5000";
+  static const String _apiBase = "https://rentit-18-05.onrender.com";
 
   // Form values
   final Map<String, String> _form = {
@@ -79,11 +79,9 @@ class _CommercialPropertyDetailsScreenState
   @override
   void initState() {
     super.initState();
-
     _floorController = TextEditingController();
     _totalFloorController = TextEditingController();
     _builtUpAreaController = TextEditingController();
-
     _loadCommercialData();
   }
 
@@ -98,109 +96,98 @@ class _CommercialPropertyDetailsScreenState
   // ----------------------------------------------------------
   // LOAD EXISTING DATA FOR EDIT
   // ----------------------------------------------------------
-// _loadCommercialData() method-ஐ இதனால் முழுசாக replace பண்ணு
+  Future<void> _loadCommercialData() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final commercialId = prefs.getInt("commercialId");
+      final token = prefs.getString("token");
 
-Future<void> _loadCommercialData() async {
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    final commercialId = prefs.getInt("commercialId");
-    final token = prefs.getString("token");
+      debugPrint("COMMERCIAL ID => $commercialId");
+      debugPrint("TOKEN => $token");
 
-    debugPrint("COMMERCIAL ID => $commercialId");
-    debugPrint("TOKEN => $token");
+      if (commercialId == null) {
+        debugPrint("commercialId is null");
+        return;
+      }
 
-    if (commercialId == null) {
-      debugPrint("commercialId is null");
-      return;
-    }
+      if (token == null) {
+        debugPrint("token is null");
+        return;
+      }
 
-    if (token == null) {
-      debugPrint("token is null");
-      return;
-    }
+      setState(() => _isLoading = true);
 
-    setState(() => _isLoading = true);
-
-    final response = await http.get(
-      Uri.parse("$_apiBase/commercial/$commercialId"),
-      headers: {
-        "Authorization": "Bearer $token",
-        "Content-Type": "application/json",
-      },
-    );
-
-    debugPrint("GET STATUS => ${response.statusCode}");
-    debugPrint("GET BODY => ${response.body}");
-
-    if (response.statusCode != 200) {
-      _showSnack("Failed to load data");
-      return;
-    }
-
-    final data = jsonDecode(response.body);
-
-    // ---------- Dropdown fields ----------
-    _form["commercialPropertyType"] =
-        data["commercialPropertyType"]?.toString() ?? "";
-
-    _form["buildingType"] =
-        data["buildingType"]?.toString() ?? "";
-
-    _form["propertyAge"] =
-        data["propertyAge"]?.toString() ?? "";
-
-    // furnishing can be either string or object
-    if (data["furnishing"] is Map) {
-      _form["furnishing"] =
-          data["furnishing"]["type"]?.toString() ?? "";
-    } else {
-      _form["furnishing"] =
-          data["furnishing"]?.toString() ?? "";
-    }
-
-    // ---------- Text fields ----------
-    _form["floor"] =
-        data["floor"]?.toString() ?? "";
-
-    _form["totalFloor"] =
-        data["totalFloor"]?.toString() ?? "";
-
-    _form["builtUpArea"] =
-        data["builtUpArea"]?.toString() ?? "";
-
-    // Set controller values
-    _floorController.text = _form["floor"]!;
-    _totalFloorController.text = _form["totalFloor"]!;
-    _builtUpAreaController.text = _form["builtUpArea"]!;
-
-    // ---------- Features ----------
-    _otherFeatures.clear();
-
-    if (data["commercialOtherFeatures"] is List) {
-      _otherFeatures.addAll(
-        List<String>.from(data["commercialOtherFeatures"]),
+      final response = await http.get(
+        Uri.parse("$_apiBase/commercial/$commercialId"),
+        headers: {
+          "Authorization": "Bearer $token",
+          "Content-Type": "application/json",
+        },
       );
-    }
 
-    debugPrint("FORM DATA => $_form");
-    debugPrint("FEATURES => $_otherFeatures");
+      debugPrint("GET STATUS => ${response.statusCode}");
+      debugPrint("GET BODY => ${response.body}");
 
-    if (mounted) {
-      setState(() {});
-    }
-  } catch (e) {
-    debugPrint("LOAD ERROR => $e");
-    _showSnack("Error loading commercial details");
-  } finally {
-    if (mounted) {
-      setState(() => _isLoading = false);
+      if (response.statusCode != 200) {
+        _showSnack("Failed to load data");
+        return;
+      }
+
+      final data = jsonDecode(response.body);
+
+      _form["commercialPropertyType"] =
+          data["commercialPropertyType"]?.toString() ?? "";
+      _form["buildingType"] = data["buildingType"]?.toString() ?? "";
+      _form["propertyAge"] = data["propertyAge"]?.toString() ?? "";
+
+      if (data["furnishing"] is Map) {
+        _form["furnishing"] =
+            data["furnishing"]["type"]?.toString() ?? "";
+      } else {
+        _form["furnishing"] = data["furnishing"]?.toString() ?? "";
+      }
+
+      _form["floor"] = data["floor"]?.toString() ?? "";
+      _form["totalFloor"] = data["totalFloor"]?.toString() ?? "";
+      _form["builtUpArea"] = data["builtUpArea"]?.toString() ?? "";
+
+      _floorController.text = _form["floor"]!;
+      _totalFloorController.text = _form["totalFloor"]!;
+      _builtUpAreaController.text = _form["builtUpArea"]!;
+
+      _otherFeatures.clear();
+      if (data["commercialOtherFeatures"] is List) {
+        _otherFeatures.addAll(
+          List<String>.from(data["commercialOtherFeatures"]),
+        );
+      }
+
+      debugPrint("FORM DATA => $_form");
+      debugPrint("FEATURES => $_otherFeatures");
+
+      if (mounted) setState(() {});
+    } catch (e) {
+      debugPrint("LOAD ERROR => $e");
+      _showSnack("Error loading commercial details");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
-}
+
   // ----------------------------------------------------------
   // SAVE UPDATED DATA
   // ----------------------------------------------------------
   Future<void> _handleSubmit() async {
+      if ((_form["commercialPropertyType"] ?? "").isEmpty ||
+      (_form["buildingType"] ?? "").isEmpty ||
+      (_form["propertyAge"] ?? "").isEmpty ||
+      (_form["builtUpArea"] ?? "").isEmpty ||
+      (_form["furnishing"] ?? "").isEmpty ||
+      (_form["floor"] ?? "").isEmpty ||
+      (_form["totalFloor"] ?? "").isEmpty) {
+    _showSnack("Please fill all required fields");
+    return;
+  }
     final prefs = await SharedPreferences.getInstance();
     final commercialId = prefs.getInt("commercialId");
     final token = prefs.getString("token");
@@ -255,9 +242,7 @@ Future<void> _loadCommercialData() async {
       debugPrint("Update error: $e");
       _showSnack("Network error");
     } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -276,7 +261,6 @@ Future<void> _loadCommercialData() async {
 
   void _showSnack(String message) {
     if (!mounted) return;
-
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
@@ -296,153 +280,414 @@ Future<void> _loadCommercialData() async {
   }
 
   // ----------------------------------------------------------
+  // THEME CONSTANTS (matching reference image)
+  // ----------------------------------------------------------
+  static const Color _bgColor = Color(0xFFF5F5F5);
+  static const Color _cardColor = Colors.white;
+  static const Color _labelColor = Color(0xFF9E9E9E);
+  static const Color _hintColor = Color(0xFFBDBDBD);
+  static const Color _borderColor = Color(0xFFE0E0E0);
+  static const Color _textColor = Color(0xFF212121);
+  static const Color _btnColor = Color(0xFF2C3447);
+  static const Color _progressActive = Color(0xFF2C3447);
+  static const Color _progressInactive = Color(0xFFE0E0E0);
+  static const Color _chipSelected = Color(0xFF2C3447);
+  static const Color _chipUnselected = Colors.white;
+
+  // ----------------------------------------------------------
   // UI
   // ----------------------------------------------------------
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text("Commercial Property Details"),
-      ),
+      backgroundColor: _bgColor,
+      appBar: _buildAppBar(),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildDropdown(
-                    label: "Commercial Property Type *",
-                    key: "commercialPropertyType",
-                    items: _commercialPropertyTypes,
-                  ),
-                  _buildDropdown(
-                    label: "Building Type *",
-                    key: "buildingType",
-                    items: _buildingTypes,
-                  ),
-                  _buildDropdown(
-                    label: "Property Age *",
-                    key: "propertyAge",
-                    items: _propertyAges,
-                  ),
-                  _buildTextField(
-                    label: "Floor",
-                    key: "floor",
-                  ),
-                  _buildTextField(
-                    label: "Total Floor",
-                    key: "totalFloor",
-                  ),
-                  _buildTextField(
-                    label: "Super Built-up Area (sq.ft)",
-                    key: "builtUpArea",
-                  ),
-                  _buildDropdown(
-                    label: "Furnishing *",
-                    key: "furnishing",
-                    items: _furnishingTypes,
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    "Other Features",
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
+          ? const Center(child: CircularProgressIndicator(color: _btnColor))
+          : Column(
+              children: [
+                _buildProgressBar(),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildCard(
+                          child: _buildDropdown(
+                            label: "COMMERCIAL PROPERTY TYPE *",
+                            key: "commercialPropertyType",
+                            hint: "Select commercial property type",
+                            items: _commercialPropertyTypes,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCard(
+                          child: _buildDropdown(
+                            label: "BUILDING TYPE *",
+                            key: "buildingType",
+                            hint: "Select building type",
+                            items: _buildingTypes,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCard(
+                          child: _buildDropdown(
+                            label: "PROPERTY AGE *",
+                            key: "propertyAge",
+                            hint: "Select property age",
+                            items: _propertyAges,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCard(
+                          child: _buildTextField(
+                            label: "PROPERTY SIZE *",
+                            key: "builtUpArea",
+                            hint: "Built Up Area(Sq. Ft.)",
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCard(
+                          child: _buildDropdown(
+                            label: "FURNISHING *",
+                            key: "furnishing",
+                            hint: "Select furnishing",
+                            items: _furnishingTypes,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCard(
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _buildTextField(
+                                  label: "FLOOR *",
+                                  key: "floor",
+                                  hint: "Select",
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: _buildTextField(
+                                  label: "TOTAL FLOOR *",
+                                  key: "totalFloor",
+                                  hint: "Select",
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                "OTHER FEATURES",
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: _labelColor,
+                                  letterSpacing: 0.8,
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+                              Wrap(
+                                spacing: 10,
+                                runSpacing: 8,
+                                children: _featureOptions.map((feature) {
+                                  final selected =
+                                      _otherFeatures.contains(feature);
+                                  return GestureDetector(
+                                    onTap: () => _toggleFeature(feature),
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 180),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                        vertical: 9,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: selected
+                                            ? _chipSelected
+                                            : _chipUnselected,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: selected
+                                              ? _chipSelected
+                                              : _borderColor,
+                                          width: 1.2,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        feature,
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                          color: selected
+                                              ? Colors.white
+                                              : _textColor,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 6,
-                    children: _featureOptions.map((feature) {
-                      return ChoiceChip(
-                        label: Text(feature),
-                        selected:
-                            _otherFeatures.contains(feature),
-                        onSelected: (_) =>
-                            _toggleFeature(feature),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 32),
-                  ElevatedButton(
-                    onPressed:
-                        _isLoading ? null : _handleSubmit,
-                    style: ElevatedButton.styleFrom(
-                      minimumSize:
-                          const Size.fromHeight(50),
-                    ),
-                    child: const Text(
-                      "Save & Continue",
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              ],
             ),
+      bottomNavigationBar: _buildBottomButton(),
     );
   }
 
   // ----------------------------------------------------------
-  // DROPDOWN
+  // APP BAR
   // ----------------------------------------------------------
-  Widget _buildDropdown({
-    required String label,
-    required String key,
-    required List<String> items,
-  }) {
-    final currentValue = _form[key];
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontWeight: FontWeight.w600,
-          ),
+  PreferredSizeWidget _buildAppBar() {
+    return AppBar(
+      backgroundColor: Colors.white,
+      elevation: 0,
+      leading: Container(
+        margin: const EdgeInsets.all(8),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0F0F0),
+          borderRadius: BorderRadius.circular(10),
         ),
-        const SizedBox(height: 4),
-        DropdownButtonFormField<String>(
-          isExpanded: true,
-          value: (currentValue == null ||
-                  currentValue.isEmpty)
-              ? null
-              : currentValue,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            contentPadding:
-                EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 14,
+        child: IconButton(
+          icon: const Icon(Icons.chevron_left,
+              color: _textColor, size: 22),
+          onPressed: () => Navigator.maybePop(context),
+          padding: EdgeInsets.zero,
+        ),
+      ),
+      title: const Text(
+        "Property Details",
+        style: TextStyle(
+          color: _textColor,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.3,
+        ),
+      ),
+      centerTitle: true,
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: 16),
+          child: Center(
+            child: Text(
+              "2 / 8",
+              style: TextStyle(
+                color: Colors.grey.shade500,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
-          hint: Text("Select $label"),
-          items: items
-              .map(
-                (item) => DropdownMenuItem(
-                  value: item,
-                  child: Text(item),
-                ),
-              )
-              .toList(),
-          onChanged: (value) {
-            setState(() {
-              _form[key] = value ?? "";
-            });
-          },
         ),
-        const SizedBox(height: 14),
       ],
     );
   }
 
+  // ----------------------------------------------------------
+  // PROGRESS BAR
+  // ----------------------------------------------------------
+  Widget _buildProgressBar() {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Row(
+        children: List.generate(7, (i) {
+          return Expanded(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              height: 3,
+              decoration: BoxDecoration(
+                color: i < 2 ? _progressActive : _progressInactive,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          );
+        }),
+      ),
+    );
+  }
+
+  // ----------------------------------------------------------
+  // CARD WRAPPER
+  // ----------------------------------------------------------
+  Widget _buildCard({required Widget child}) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _cardColor,
+        borderRadius: BorderRadius.circular(14),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+
+  // ----------------------------------------------------------
+  // BOTTOM BUTTON
+  // ----------------------------------------------------------
+  Widget _buildBottomButton() {
+    return Container(
+      color: Colors.white,
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        MediaQuery.of(context).padding.bottom + 12,
+      ),
+      child: SizedBox(
+        height: 52,
+        child: ElevatedButton(
+          onPressed: _isLoading ? null : _handleSubmit,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _btnColor,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: _isLoading
+              ? const SizedBox(
+                  height: 20,
+                  width: 20,
+                  child: CircularProgressIndicator(
+                    color: Colors.white,
+                    strokeWidth: 2,
+                  ),
+                )
+              : const Text(
+                  "Save and Continue",
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+ Widget _buildDropdown({
+  required String label,
+  required String key,
+  required String hint,
+  required List<String> items,
+}) {
+  final currentValue = _form[key];
+
+  final isValid = currentValue != null &&
+      currentValue.isNotEmpty &&
+      items.contains(currentValue);
+
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        label,
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: _labelColor,
+          letterSpacing: 0.8,
+        ),
+      ),
+      const SizedBox(height: 8),
+      DropdownButtonFormField<String>(
+        isExpanded: true,
+
+        // Important Fix
+        value: isValid ? currentValue : null,
+
+        icon: const Icon(
+          Icons.keyboard_arrow_down_rounded,
+          color: _hintColor,
+          size: 22,
+        ),
+        decoration: InputDecoration(
+          filled: true,
+          fillColor: const Color(0xFFF8F8F8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 14,
+            vertical: 13,
+          ),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(
+              color: _borderColor,
+              width: 1,
+            ),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(
+              color: _borderColor,
+              width: 1,
+            ),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(10),
+            borderSide: const BorderSide(
+              color: _btnColor,
+              width: 1.5,
+            ),
+          ),
+        ),
+        hint: Text(
+          hint,
+          style: const TextStyle(
+            color: _hintColor,
+            fontSize: 14,
+            fontWeight: FontWeight.w400,
+          ),
+        ),
+        style: const TextStyle(
+          color: _textColor,
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+        dropdownColor: Colors.white,
+        items: items.map((item) {
+          return DropdownMenuItem<String>(
+            value: item,
+            child: Text(item),
+          );
+        }).toList(),
+        onChanged: (value) {
+          setState(() {
+            _form[key] = value ?? "";
+          });
+        },
+      ),
+    ],
+  );
+}
   // ----------------------------------------------------------
   // TEXT FIELD
   // ----------------------------------------------------------
   Widget _buildTextField({
     required String label,
     required String key,
+    required String hint,
   }) {
     final controller = _controllerFor(key);
 
@@ -452,27 +697,51 @@ Future<void> _loadCommercialData() async {
         Text(
           label,
           style: const TextStyle(
+            fontSize: 11,
             fontWeight: FontWeight.w600,
+            color: _labelColor,
+            letterSpacing: 0.8,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 8),
         TextField(
           controller: controller,
           keyboardType: TextInputType.number,
+          style: const TextStyle(
+            color: _textColor,
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
           decoration: InputDecoration(
-            hintText: "Enter $label",
-            border: const OutlineInputBorder(),
-            contentPadding:
-                const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 14,
+            hintText: hint,
+            hintStyle: const TextStyle(
+              color: _hintColor,
+              fontSize: 14,
+              fontWeight: FontWeight.w400,
+            ),
+            filled: true,
+            fillColor: const Color(0xFFF8F8F8),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 13,
+            ),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: _borderColor, width: 1),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: _borderColor, width: 1),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: const BorderSide(color: _btnColor, width: 1.5),
             ),
           ),
           onChanged: (value) {
             _form[key] = value;
           },
         ),
-        const SizedBox(height: 14),
       ],
     );
   }
