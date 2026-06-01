@@ -51,7 +51,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
     {"label": "Contact", "index": 5},
     {"label": "Verify", "index": 6},
   ];
-  final int currentStep = 3; // 4/7 → index 3
+  final int currentStep = 3; 
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
   @override
@@ -126,6 +126,35 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
 
   // ── API Call ───────────────────────────────────────────────────────────────
   Future<void> handleNext() async {
+      if (nameController.text.trim().isEmpty) {
+    _showSnack("Please enter Property Name");
+    return;
+  }
+
+  if (preferredTenant == null || preferredTenant!.isEmpty) {
+    _showSnack("Please select Preferred Tenant");
+    return;
+  }
+
+  if (preferredGuest == null || preferredGuest!.isEmpty) {
+    _showSnack("Please select Preferred Guests");
+    return;
+  }
+
+  if (availableFrom == null) {
+    _showSnack("Please select Available From date");
+    return;
+  }
+
+  if (noticeController.text.trim().isEmpty) {
+    _showSnack("Please enter Notice Period");
+    return;
+  }
+
+  if (gateClosingTime == null) {
+    _showSnack("Please select Gate Closing Time");
+    return;
+  }
     final prefs      = await SharedPreferences.getInstance();
     final propertyId = prefs.getInt("propertyId");
     final token      = prefs.getString("token");
@@ -210,7 +239,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
   /// Segmented progress bar — 4/7 filled
   Widget _progressBar() {
     const total   = 7;
-    const current = 4;
+    const current = 3;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
       child: Row(
@@ -658,13 +687,12 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
           ),
         ),
 
-        // Step counter — "4 / 7"
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
               child: Text(
-                "4 / 7",
+                "3 / 8",
                 style: TextStyle(
                   color: kSecondaryText,
                   fontSize: 13,
@@ -675,7 +703,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
           ),
         ],
 
-        // Segmented progress bar — 4/7 filled
+        // Segmented progress bar — 4/8 filled
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(12),
           child: Padding(
@@ -700,7 +728,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _label("Property Name"),
+                        _label("Property Name *"),
                         TextField(
                           controller: nameController,
                           textCapitalization: TextCapitalization.words,
@@ -721,7 +749,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _label("Preferred Tenant"),
+                        _label("Preferred Tenant *"),
                         Row(
                           children: [
                             _tenantChip("Boys"),
@@ -740,7 +768,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _label("Preferred Guests"),
+                        _label("Preferred Guests *"),
                         _guestsDropdown(),
                       ],
                     ),
@@ -751,7 +779,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _label("Available From"),
+                        _label("Available From *"),
                         _datePicker(),
                       ],
                     ),
@@ -762,7 +790,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _label("Notice Period"),
+                        _label("Notice Period *"),
                         _noticePeriodField(),
                       ],
                     ),
@@ -773,7 +801,7 @@ class _PGPropertyDetailsScreenState extends State<PGPropertyDetailsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _label("Gate Closing Time"),
+                        _label("Gate Closing Time *"),
                         _gateTimePicker(),
                       ],
                     ),

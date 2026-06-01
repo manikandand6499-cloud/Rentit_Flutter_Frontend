@@ -280,8 +280,8 @@ class _PGPhotosScreenState extends State<PGPhotosScreen> {
 
   /// Segmented progress bar – 5 of 7 filled (PG has 7 steps, Photos = step 5)
   Widget _progressBar() {
-    const int total   = 7;
-    const int current = 5;
+    const int total   = 8;
+    const int current = 6;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
       child: Row(
@@ -605,7 +605,7 @@ class _PGPhotosScreenState extends State<PGPhotosScreen> {
               padding: const EdgeInsets.only(right: 16),
               child: Center(
                 child: Text(
-                  "5 / 7",
+                  "6 / 8",
                   style: TextStyle(
                     color: kSecondaryText,
                     fontSize: 13,

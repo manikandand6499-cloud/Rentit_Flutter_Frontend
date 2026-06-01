@@ -1,5 +1,6 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:rentit/main/AiSearchSheet.dart';
 import 'package:rentit/main/ChatListScreen.dart';
 import 'package:rentit/main/chatscreen.dart';
 import 'package:rentit/main/plans.dart';
@@ -163,32 +164,31 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         ],
       ),
 
-      // ✅ SAFE FAB
-      floatingActionButton: FloatingActionButton(
-        heroTag: 'main_fab',
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        onPressed: () {
-          if (_isNavigating) return;
-
-         showModalBottomSheet(
-  context: context,
-  isScrollControlled: true,
+    floatingActionButton: FloatingActionButton(
+  heroTag: 'main_fab',
+  elevation: 0,
   backgroundColor: Colors.transparent,
-  builder: (_) => ChatScreen(
-    propertyId: 1,
-    ownerName: 'Owner',
-    ownerId: 1,
-  ),
-);
-       
-        },
-        child: SizedBox(
-          height: 72,
-          width: 72,
-          child: Center(child: Image.asset('assets/floating_icon/ai_icon.png')),
-        ),
+  onPressed: () {
+    if (_isNavigating) return;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const Aisearchsheet(),
       ),
+    );
+  },
+  child: SizedBox(
+    height: 72,
+    width: 72,
+    child: Center(
+      child: Image.asset(
+        'assets/floating_icon/ai_icon.png',
+      ),
+    ),
+  ),
+),
+     
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
 
       bottomNavigationBar: _buildBottomNav(),

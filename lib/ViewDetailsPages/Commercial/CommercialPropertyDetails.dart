@@ -1,9 +1,10 @@
-// ApartmentPropertyDetails.dart
+// CommercialPropertyDetails.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:rentit/main/PropertyVideoPlayer.dart';
 import 'package:rentit/main/chatscreen.dart';
 import 'package:rentit/screen/visit_scheduler_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -185,15 +186,15 @@ class _CommercialPropertyDetailScreenState
       final token   = prefs.getString('token');
       final headers = {'Authorization': 'Bearer $token'};
 
-      await http.post(
-        Uri.parse('$_base/apartment/${widget.propertyId}/view'),
-        headers: headers,
-      );
+    await http.post(
+  Uri.parse('$_base/commercial/${widget.propertyId}/view'),
+  headers: headers,
+);
 
-      final res = await http.get(
-        Uri.parse('$_base/apartment/${widget.propertyId}'),
-        headers: headers,
-      );
+final res = await http.get(
+  Uri.parse('$_base/commercial/${widget.propertyId}'),
+  headers: headers,
+);
 
       if (!mounted) return;
       if (res.statusCode == 200) {
@@ -214,8 +215,8 @@ class _CommercialPropertyDetailScreenState
   // ── Nearby ─────────────────────────────────────────────────────────────────
 
   Future<void> _loadNearby(Map<String, dynamic> prop) async {
-    final lat = prop['latitude'];
-    final lng = prop['longitude'];
+    final lat = prop['street'];
+    final lng = prop['landmark'];
     if (lat == null || lng == null) return;
     if (!mounted) return;
     setState(() => _nearbyLoading = true);
@@ -473,27 +474,68 @@ class _CommercialPropertyDetailScreenState
     if (_loading) return _buildSkeleton();
     if (_error != null) return _buildError();
 
-    final p         = _prop!;
-    final images    = _list(p['images']);
-    final amenList  = (p['amenities'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
-    final amenItems = _buildAmenities(amenList);
-    final ovRows    = _buildOverviewRows(p);
-    final locality  = p['locality']?.toString().trim() ?? '';
-    final city      = p['city']?.toString().trim() ?? '';
-    final floor     = p['floor'] != null ? '${p['floor']}th Floor' : null;
+ final p = _prop!;
+final images = _list(p['images']);
+final amenList = (p['amenities'] as List<dynamic>? ?? [])
+    .map((e) => e.toString())
+    .toList();
+final amenItems = _buildAmenities(amenList);
+final ovRows = _buildOverviewRows(p);
 
-    final addressParts = [
-      if (locality.isNotEmpty) locality,
-      if (city.isNotEmpty) city,
-    ];
-    final address = addressParts.join(', ');
-    final fullAddress = [address, if (floor != null) floor].where((e) => e.isNotEmpty).join(' · ');
+// LOCATION (Privacy Safe)
+final street =
+    p['street']?.toString().trim() ?? '';
 
-    final titleParts = <String>[
-      if (p['bhkType'] != null) p['bhkType'].toString(),
-      if (p['apartmentType'] != null) p['apartmentType'].toString(),
-    ];
-    final name = titleParts.isNotEmpty ? titleParts.join(' ') : (p['buildingType']?.toString() ?? 'Apartment');
+final landmark =
+    p['landmark']?.toString().trim() ?? '';
+
+final city =
+    p['city']?.toString().trim() ?? '';
+
+final floor =
+    p['floor'] != null
+        ? '${p['floor']}th Floor'
+        : null;
+
+// VIDEO
+final video = p['video']?.toString();
+
+final hasVideo =
+    video != null &&
+    video.isNotEmpty &&
+    video.toLowerCase() != 'null';
+
+final totalItems =
+    images.length + (hasVideo ? 1 : 0);
+
+// ADDRESS
+final addressParts = [
+  if (street.isNotEmpty) street,
+  if (landmark.isNotEmpty) landmark,
+  if (city.isNotEmpty) city,
+];
+
+final address = addressParts.join(', ');
+
+final fullAddress = [
+  address,
+  if (floor != null) floor,
+]
+    .where((e) => e.isNotEmpty)
+    .join(' · ');
+
+// TITLE
+final titleParts = <String>[
+  if (p['bhkType'] != null)
+    p['bhkType'].toString(),
+  if (p['apartmentType'] != null)
+    p['apartmentType'].toString(),
+];
+
+final name = titleParts.isNotEmpty
+    ? titleParts.join(' ')
+    : (p['buildingType']?.toString() ??
+        'Apartment');
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light,
@@ -589,116 +631,127 @@ class _CommercialPropertyDetailScreenState
 
   // ══════════════════════════════ SECTIONS ═══════════════════════════════════
 
-  // ── Image Gallery ──────────────────────────────────────────────────────────
+Widget _buildImageGallery(List images, Map<String, dynamic> p) {
+  final video = p['video']?.toString();
 
-  Widget _buildImageGallery(List images, Map<String, dynamic> p) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // Images
-        PageView.builder(
-          controller: _imgCtrl,
-          itemCount:  images.isEmpty ? 1 : images.length,
-          onPageChanged: (i) => setState(() => _activeImg = i),
-          itemBuilder: (_, i) {
-            if (images.isEmpty) return _noImgPlaceholder();
-            return Image.network(
-              images[i].toString(),
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _noImgPlaceholder(),
+  final hasVideo =
+      video != null &&
+      video.isNotEmpty &&
+      video.toLowerCase() != 'null';
+
+  final totalItems =
+      images.length + (hasVideo ? 1 : 0);
+
+  return Stack(
+    fit: StackFit.expand,
+    children: [
+      PageView.builder(
+        controller: _imgCtrl,
+        itemCount: totalItems == 0 ? 1 : totalItems,
+        onPageChanged: (i) {
+          setState(() => _activeImg = i);
+        },
+        itemBuilder: (_, i) {
+          if (totalItems == 0) {
+            return _noImgPlaceholder();
+          }
+
+          // First item = Video
+          if (hasVideo && i == 0) {
+            return PropertyVideoPlayer(
+              videoUrl: video,
             );
-          },
-        ),
+          }
 
-        // Bottom gradient
-        Positioned(
-          bottom: 0, left: 0, right: 0,
-          child: Container(
-            height: 100,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin:  Alignment.bottomCenter,
-                end:    Alignment.topCenter,
-                colors: [Colors.black54, Colors.transparent],
-              ),
+          // Remaining items = Images
+          final imageIndex = hasVideo ? i - 1 : i;
+
+          return Image.network(
+            images[imageIndex].toString(),
+            fit: BoxFit.cover,
+            errorBuilder: (_, __, ___) =>
+                _noImgPlaceholder(),
+          );
+        },
+      ),
+
+      // Bottom gradient
+      Positioned(
+        bottom: 0,
+        left: 0,
+        right: 0,
+        child: Container(
+          height: 100,
+          decoration: const BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.bottomCenter,
+              end: Alignment.topCenter,
+              colors: [
+                Colors.black54,
+                Colors.transparent,
+              ],
             ),
           ),
         ),
+      ),
 
-        // Indicator dots
-        if (images.length > 1)
-          Positioned(
-            bottom: 16, left: 0, right: 0,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(
-                images.length.clamp(0, 8),
-                (i) => AnimatedContainer(
-                  duration: const Duration(milliseconds: 220),
-                  width:  _activeImg == i ? 22 : 6,
-                  height: 6,
-                  margin: const EdgeInsets.only(right: 5),
-                  decoration: BoxDecoration(
-                    color: _activeImg == i
-                        ? Colors.white
-                        : Colors.white.withOpacity(0.45),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
+      // Dots
+      if (totalItems > 1)
+        Positioned(
+          bottom: 16,
+          left: 0,
+          right: 0,
+          child: Row(
+            mainAxisAlignment:
+                MainAxisAlignment.center,
+            children: List.generate(
+              totalItems.clamp(0, 8),
+              (i) => AnimatedContainer(
+                duration:
+                    const Duration(milliseconds: 220),
+                width: _activeImg == i ? 22 : 6,
+                height: 6,
+                margin:
+                    const EdgeInsets.only(right: 5),
+                decoration: BoxDecoration(
+                  color: _activeImg == i
+                      ? Colors.white
+                      : Colors.white.withOpacity(0.45),
+                  borderRadius:
+                      BorderRadius.circular(3),
                 ),
               ),
             ),
           ),
+        ),
 
-        // Counter badge
-        Positioned(
-          bottom: 16, right: 16,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-            decoration: BoxDecoration(
-              color:        Colors.black.withOpacity(0.45),
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              '${_activeImg + 1} / ${images.isEmpty ? 1 : images.length}',
-              style: const TextStyle(
-                color:      Colors.white,
-                fontSize:   12,
-                fontWeight: FontWeight.w600,
-                letterSpacing: 0.2,
-              ),
+      // Counter
+      Positioned(
+        bottom: 16,
+        right: 16,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: 11,
+            vertical: 5,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.45),
+            borderRadius:
+                BorderRadius.circular(20),
+          ),
+          child: Text(
+            '${_activeImg + 1} / $totalItems',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
             ),
           ),
         ),
-
-        // Tap zones for prev / next
-        if (images.length > 1) ...[
-          Positioned(
-            left: 0, top: 60, bottom: 60, width: 64,
-            child: GestureDetector(
-              onTap: () => _imgCtrl.animateToPage(
-                (_activeImg - 1 + images.length) % images.length,
-                duration: const Duration(milliseconds: 260),
-                curve:    Curves.easeInOut,
-              ),
-              child: Container(color: Colors.transparent),
-            ),
-          ),
-          Positioned(
-            right: 0, top: 60, bottom: 60, width: 64,
-            child: GestureDetector(
-              onTap: () => _imgCtrl.animateToPage(
-                (_activeImg + 1) % images.length,
-                duration: const Duration(milliseconds: 260),
-                curve:    Curves.easeInOut,
-              ),
-              child: Container(color: Colors.transparent),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
+      ),
+    ],
+  );
+}
   // ── Title + Price ──────────────────────────────────────────────────────────
 
   Widget _buildTitleSection(
@@ -747,31 +800,59 @@ class _CommercialPropertyDetailScreenState
                 ),
               ),
               const SizedBox(width: 8),
-              if (p['latitude'] != null && p['longitude'] != null)
-                GestureDetector(
-                  onTap: () => _launch(
-                      'https://maps.google.com/?q=${p['latitude']},${p['longitude']}'),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                    decoration: BoxDecoration(
-                      color:        const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.map_outlined, size: 12, color: _C.blue),
-                        SizedBox(width: 3),
-                        Text('Map',
-                            style: TextStyle(
-                              fontSize:   11,
-                              fontWeight: FontWeight.w600,
-                              color:      _C.blue,
-                            )),
-                      ],
-                    ),
-                  ),
-                ),
+              if (p['landmark'] != null && p['longitude'] != null)
+              const SizedBox(width: 8),
+
+GestureDetector(
+  onTap: () {
+    final mapLocation = [
+      p['street'],
+      p['landmark'],
+      p['city'],
+    ]
+        .where(
+          (e) =>
+              e != null &&
+              e.toString().trim().isNotEmpty,
+        )
+        .join(', ');
+
+    if (mapLocation.isNotEmpty) {
+      _launch(
+        'https://www.google.com/maps/search/?api=1&query=$mapLocation',
+      );
+    }
+  },
+  child: Container(
+    padding: const EdgeInsets.symmetric(
+      horizontal: 9,
+      vertical: 4,
+    ),
+    decoration: BoxDecoration(
+      color: const Color(0xFFEFF6FF),
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: const Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.map_outlined,
+          size: 12,
+          color: _C.blue,
+        ),
+        SizedBox(width: 3),
+        Text(
+          'Map',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: _C.blue,
+          ),
+        ),
+      ],
+    ),
+  ),
+),
             ],
           ),
 
@@ -911,114 +992,157 @@ class _CommercialPropertyDetailScreenState
   }
 
   // ── Overview ───────────────────────────────────────────────────────────────
+Widget _buildOverviewSection(
+    Map<String, dynamic> p,
+    List<_OvRow> rows,
+) {
+  final notice = p['noticePeriod']?.toString().trim();
 
-  Widget _buildOverviewSection(Map<String, dynamic> p, List<_OvRow> rows) {
-    final notice = p['noticePeriod']?.toString()?.trim();
-
-    return Container(
-      color: _C.card,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-            child: Row(
-              children: [
-                _sectionTitle('Overview'),
-                const Spacer(),
-                if (notice != null && notice.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color:        _C.noticeBadge,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      'Notice Period :$notice',
-                      style: const TextStyle(
-                        color:      Colors.white,
-                        fontSize:   11,
-                        fontWeight: FontWeight.w600,
-                        letterSpacing: 0.1,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-
-          // Grid — 2 cols, dividers between cells
-          ...List.generate((rows.length / 2).ceil(), (rowIdx) {
-            final left  = rows[rowIdx * 2];
-            final right = rowIdx * 2 + 1 < rows.length
-                ? rows[rowIdx * 2 + 1]
-                : null;
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(child: _ovCell(left)),
-                Container(width: 1, color: _C.border),
-                Expanded(
-                    child: right != null
-                        ? _ovCell(right)
-                        : const SizedBox.shrink()),
-              ],
-            );
-          }),
-
-          const SizedBox(height: 4),
-        ],
-      ),
-    );
-  }
-
-  Widget _ovCell(_OvRow row) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: _C.border)),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+  return Container(
+    color: _C.card,
+    padding: const EdgeInsets.all(16),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
           children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Icon(row.icon, size: 16, color: _C.text3),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    row.label,
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color:    _C.text3,
-                      height:   1.3,
-                    ),
+            _sectionTitle('Overview'),
+            const Spacer(),
+            if (notice != null && notice.isNotEmpty)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: _C.primary,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  'Notice : $notice',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    row.value,
-                    style: const TextStyle(
-                      fontSize:   13,
-                      fontWeight: FontWeight.w600,
-                      color:      _C.text1,
-                      height:     1.3,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+                ),
               ),
-            ),
           ],
         ),
-      );
 
+        const SizedBox(height: 14),
+
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: _C.border),
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            children: List.generate(
+              (rows.length / 2).ceil(),
+              (rowIndex) {
+                final left = rows[rowIndex * 2];
+
+                final right =
+                    rowIndex * 2 + 1 < rows.length
+                        ? rows[rowIndex * 2 + 1]
+                        : null;
+
+                final isLast =
+                    rowIndex ==
+                    ((rows.length / 2).ceil() - 1);
+
+                return IntrinsicHeight(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _ovCell(
+                          left,
+                          showBottom: !isLast,
+                        ),
+                      ),
+
+                      Container(
+                        width: 1,
+                        color: _C.border,
+                      ),
+
+                      Expanded(
+                        child: right != null
+                            ? _ovCell(
+                                right,
+                                showBottom: !isLast,
+                              )
+                            : Container(),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+Widget _ovCell(
+  _OvRow row, {
+  bool showBottom = true,
+}) {
+  return Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      border: showBottom
+          ? const Border(
+              bottom: BorderSide(
+                color: _C.border,
+              ),
+            )
+          : null,
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(
+          row.icon,
+          size: 18,
+          color: _C.text2,
+        ),
+
+        const SizedBox(width: 10),
+
+        Expanded(
+          child: Column(
+            crossAxisAlignment:
+                CrossAxisAlignment.start,
+            children: [
+              Text(
+                row.value,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: _C.text1,
+                ),
+              ),
+
+              const SizedBox(height: 4),
+
+              Text(
+                row.label,
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: _C.text3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
   // ── Amenities ──────────────────────────────────────────────────────────────
 
   Widget _buildAmenitiesSection(List<_AmenItem> items) {

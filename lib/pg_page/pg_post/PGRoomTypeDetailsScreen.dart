@@ -173,64 +173,81 @@ class _PGRoomTypeDetailsScreenState extends State<PGRoomTypeDetailsScreen> {
     }
   }
 
-  // ── API: Save & Navigate ───────────────────────────────────────────────────
-  Future<void> handleNext() async {
-    final prefs      = await SharedPreferences.getInstance();
-    final propertyId = prefs.getInt("propertyId");
-    final token      = prefs.getString("token");
+Future<void> handleNext() async {
 
-    if (token      == null) { debugPrint("❌ token missing");      return; }
-    if (propertyId == null) { debugPrint("❌ propertyId missing"); return; }
+  // ✅ Required field validation
+  for (int i = 0; i < rooms.length; i++) {
 
-    final validRooms = rooms.where((room) =>
-        room["sharing"] != "" &&
-        room["rent"]    != null &&
-        room["deposit"] != null).toList();
+    if ((rooms[i]["sharing"] ?? "").toString().isEmpty) {
+      _showSnack("Please select Room Type for Room ${i + 1}");
+      return;
+    }
 
-    if (validRooms.isEmpty) { debugPrint("❌ No valid rooms"); return; }
+    if (rooms[i]["rent"] == null ||
+        rooms[i]["rent"].toString().isEmpty) {
+      _showSnack("Please enter Rent for Room ${i + 1}");
+      return;
+    }
 
-    try {
-      setState(() => loading = true);
-
-      debugPrint("======== DEBUG START ========");
-      debugPrint("TOKEN: $token");
-      debugPrint("PROPERTY ID: $propertyId");
-      debugPrint("VALID ROOMS: $validRooms");
-
-      final response = await http.put(
-        Uri.parse("$API_BASE/property/$propertyId/details"),
-        headers: {
-          "Authorization": "Bearer $token",
-          "Content-Type":  "application/json",
-        },
-        body: jsonEncode({"roomType": validRooms}),
-      );
-
-      debugPrint("STATUS: ${response.statusCode}");
-      debugPrint("BODY:   ${response.body}");
-
-      if (!mounted) return;
-
-      if (response.statusCode == 200) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) =>
-                PGPropertyDetailsScreen(selectedCity: widget.selectedCity),
-          ),
-        );
-      } else {
-        debugPrint("❌ Save failed: ${response.body}");
-        _showSnack("Save failed: ${response.statusCode}");
-      }
-    } catch (e) {
-      debugPrint("❌ handleNext error: $e");
-      if (mounted) _showSnack("Error: $e");
-    } finally {
-      if (mounted) setState(() => loading = false);
+    if (rooms[i]["deposit"] == null ||
+        rooms[i]["deposit"].toString().isEmpty) {
+      _showSnack("Please enter Deposit for Room ${i + 1}");
+      return;
     }
   }
 
+  final prefs = await SharedPreferences.getInstance();
+  final propertyId = prefs.getInt("propertyId");
+  final token = prefs.getString("token");
+
+  if (token == null) {
+    _showSnack("Token missing");
+    return;
+  }
+
+  if (propertyId == null) {
+    _showSnack("Property ID missing");
+    return;
+  }
+
+  final validRooms = rooms;
+
+  try {
+    setState(() => loading = true);
+
+    final response = await http.put(
+      Uri.parse("$API_BASE/property/$propertyId/details"),
+      headers: {
+        "Authorization": "Bearer $token",
+        "Content-Type": "application/json",
+      },
+      body: jsonEncode({
+        "roomType": validRooms,
+      }),
+    );
+
+    if (!mounted) return;
+
+    if (response.statusCode == 200) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => PGPropertyDetailsScreen(
+            selectedCity: widget.selectedCity,
+          ),
+        ),
+      );
+    } else {
+      _showSnack("Save failed");
+    }
+  } catch (e) {
+    _showSnack("Error: $e");
+  } finally {
+    if (mounted) {
+      setState(() => loading = false);
+    }
+  }
+}
   // ── Available sharing options ──────────────────────────────────────────────
   List<String> getAvailableOptions(int currentIndex) {
     return sharingOptions.where((option) {
@@ -275,9 +292,9 @@ class _PGRoomTypeDetailsScreenState extends State<PGRoomTypeDetailsScreen> {
   // UI HELPERS
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /// Segmented progress bar — 2/7 filled
+  /// Segmented progress bar — 2/8 filled
   Widget _progressBar() {
-    const total   = 7;
+    const total   = 8;
     const current = 2;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
@@ -462,7 +479,7 @@ class _PGRoomTypeDetailsScreenState extends State<PGRoomTypeDetailsScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _label("Room Type"),
+              _label("Room Type *"),
               Row(
                 children: availableOptions.map((type) {
                   final selected = room["sharing"] == type;
@@ -705,13 +722,13 @@ class _PGRoomTypeDetailsScreenState extends State<PGRoomTypeDetailsScreen> {
           ),
         ),
 
-        // "2 / 7" step counter
+        // "2 / 8" step counter
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
               child: Text(
-                "2 / 7",
+                "2 / 8",
                 style: TextStyle(
                   color: kSecondaryText,
                   fontSize: 13,

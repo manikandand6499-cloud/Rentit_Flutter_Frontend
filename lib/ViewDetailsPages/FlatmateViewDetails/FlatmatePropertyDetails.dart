@@ -73,7 +73,11 @@ const _kGoogleApiKey = '';
 
 class FlatmateDetailScreen extends ConsumerStatefulWidget {
   final int propertyId;
-  const FlatmateDetailScreen({super.key, required this.propertyId});
+
+  const FlatmateDetailScreen({
+    super.key,
+    required this.propertyId,
+  });
 
   @override
   ConsumerState<FlatmateDetailScreen> createState() =>
@@ -178,58 +182,59 @@ class _FlatmateDetailScreenState extends ConsumerState<FlatmateDetailScreen>
   }
 
   // ── Data loading ───────────────────────────────────────────────────────────
+Future<void> _load() async {
+  try {
+    print("OPEN PROPERTY ID => ${widget.propertyId}");
 
-  Future<void> _load() async {
-    if (widget.propertyId <= 0) return;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
+    final url =
+        'https://rentit-18-05.onrender.com/flatmate/${widget.propertyId}';
 
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token');
-      final headers = <String, String>{};
-      if (token != null) headers['Authorization'] = 'Bearer $token';
+    print("API URL => $url");
 
-      // Fire-and-forget view count
-      http.post(
-        Uri.parse('$_kBase/flatmate/${widget.propertyId}/view'),
-        headers: headers,
-      );
+    final response = await http
+        .get(Uri.parse(url))
+        .timeout(const Duration(seconds: 20));
 
-      final res = await http.get(
-        Uri.parse('$_kBase/flatmate/${widget.propertyId}'),
-        headers: headers,
-      );
+    print("STATUS => ${response.statusCode}");
+    print("BODY => ${response.body}");
 
-      if (!mounted) return;
+    if (!mounted) return;
 
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body) as Map<String, dynamic>;
-        setState(() {
-          _prop = data;
-          _loading = false;
-        });
-        _fadeCtrl.forward();
-        _syncLike();
-        _loadNearby(data);
-        _loadRecentlyViewed(headers);
-      } else {
-        setState(() {
-          _error = 'Server error ${res.statusCode}';
-          _loading = false;
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
+if (response.statusCode == 200) {
+  final data = jsonDecode(response.body);
+
+  print("STEP 1");
+  print("DATA TYPE => ${data.runtimeType}");
+
+  setState(() {
+    _prop = data;
+    _loading = false;
+  });
+
+  print("STEP 2");
+  print("PROP NULL => ${_prop == null}");
+
+  _fadeCtrl.forward();
+
+  print("STEP 3");
+}else {
       setState(() {
-        _error = e.toString();
+        _error = "Server Error ${response.statusCode}";
         _loading = false;
       });
     }
-  }
+  } catch (e, s) {
+    print("ERROR => $e");
+    print("STACK => $s");
 
+    if (!mounted) return;
+
+    setState(() {
+      _error = e.toString();
+      _loading = false;
+    });
+  }
+}
   // ── Recently viewed ────────────────────────────────────────────────────────
 
   Future<void> _loadRecentlyViewed(Map<String, String> headers) async {
@@ -556,6 +561,10 @@ class _FlatmateDetailScreenState extends ConsumerState<FlatmateDetailScreen>
 
   @override
   Widget build(BuildContext context) {
+      print("BUILD CALLED");
+  print("_loading => $_loading");
+  print("_error => $_error");
+  print("_prop => ${_prop != null}");
     ref.listen(likeProvider, (_, next) {
       next.whenData((likes) {
         final liked = likes.any((l) {
@@ -567,10 +576,17 @@ class _FlatmateDetailScreenState extends ConsumerState<FlatmateDetailScreen>
         }
       });
     });
+if (_loading) {
+  print("SHOWING LOADER");
+  return _buildSkeleton();
+}
 
-    if (_loading) return _buildSkeleton();
-    if (_error != null) return _buildError();
+if (_error != null) {
+  print("SHOWING ERROR => $_error");
+  return _buildError();
+}
 
+print("SHOWING DATA");
     final p = _prop!;
     final images = _list(p['images']);
     final ovRows = _buildOverviewRows(p);
@@ -1028,7 +1044,7 @@ class _FlatmateDetailScreenState extends ConsumerState<FlatmateDetailScreen>
               ),
               const SizedBox(width: 10),
               const Text(
-                'About Property',
+                'About Property...',
                 style: TextStyle(
                   fontSize: 17,
                   fontWeight: FontWeight.w800,
@@ -1851,7 +1867,7 @@ class _FlatmateDetailScreenState extends ConsumerState<FlatmateDetailScreen>
     VoidCallback onTap, {
     Color iconColor = Colors.white,
   }) => GestureDetector(
-    onTap: onTap,
+    
     child: Container(
       width: 38,
       height: 38,

@@ -19,14 +19,27 @@ class VisitRepository {
     return jsonDecode(res.body);
   }
 
-  Future<List> fetchOwnerVisits() async {
-    final res = await http.get(
-      Uri.parse("$baseUrl/visit/owner"),
-      headers: {"Authorization": "Bearer ${await _getToken()}"},
-    );
-    if (res.statusCode != 200) throw Exception("Failed to fetch owner visits");
-    return jsonDecode(res.body);
+Future<List> fetchOwnerVisits() async {
+  final token = await _getToken();
+
+  print("TOKEN => $token");
+
+  final res = await http.get(
+    Uri.parse("$baseUrl/visit/owner"),
+    headers: {
+      "Authorization": "Bearer $token",
+    },
+  );
+
+  print("STATUS => ${res.statusCode}");
+  print("BODY => ${res.body}");
+
+  if (res.statusCode != 200) {
+    throw Exception(res.body);
   }
+
+  return jsonDecode(res.body);
+}
 
   Future<void> cancelVisit(int id) async {
     await http.patch(

@@ -1025,92 +1025,7 @@ class _PGLocationDetailsScreenState extends State<PGLocationDetailsScreen> {
     {"label": "Verify", "index": 6},
   ];
 
-  // ── Progress Card ─────────────────────────────────────────────────────────
-  Widget _progressBar() {
-    final totalSteps = steps1.length;
-    final current = currentStep + 1;
-    final pct = currentStep == 0 ? 0.0 : currentStep / (totalSteps - 1);
-
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Color(0xffffffff),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            /// 🔹 Top Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                /// LEFT TEXT
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "PROGRESS",
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Color(0xff3D4947),
-                        letterSpacing: 1,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Text(
-                          "${(pct * 100).round()}%",
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xff2f4253),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "Completed",
-                          style: TextStyle(fontSize: 14, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                /// RIGHT CIRCLE INDICATOR
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: pct,
-                        strokeWidth: 5,
-                        backgroundColor: const Color(0xffe5e7eb),
-                        color: const Color(0xff2f4253),
-                      ),
-                      Text(
-                        "$current/$totalSteps",
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
+ 
   // ── Section Label ─────────────────────────────────────────────────────────
   Widget _sectionLabel(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
@@ -1464,20 +1379,85 @@ class _PGLocationDetailsScreenState extends State<PGLocationDetailsScreen> {
     return Scaffold(
       backgroundColor: const Color(0xfff3f4f6),
       appBar: AppBar(
-        title: const Text(
-          "Post property",
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal),
+  backgroundColor: Colors.white,
+  elevation: 0,
+  surfaceTintColor: Colors.transparent,
+  centerTitle: true,
+
+  leading: GestureDetector(
+    onTap: () => Navigator.maybePop(context),
+    child: Container(
+      margin: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: const Color(0xFFE4E9F0),
         ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
-        surfaceTintColor: Colors.white,
-        leading: const BackButton(color: Colors.black),
       ),
+      child: const Icon(
+        Icons.chevron_left_rounded,
+        color: Color(0xFF1A2332),
+        size: 22,
+      ),
+    ),
+  ),
+
+  title: const Text(
+    "Locality Details ",
+    style: TextStyle(
+      color: Color(0xFF1A2332),
+      fontSize: 17,
+      fontWeight: FontWeight.w700,
+    ),
+  ),
+
+ actions: const [
+  Padding(
+    padding: EdgeInsets.only(right: 16),
+    child: Center(
+      child: Text(
+        "4/8",
+        style: TextStyle(
+          color: Color(0xFF8A97A8),
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  ),
+],
+
+  bottom: PreferredSize(
+    preferredSize: const Size.fromHeight(12),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: List.generate(8, (i) {
+          final active = i < 4; // 4/8 filled
+
+          return Expanded(
+            child: Container(
+              margin: EdgeInsets.only(right: i < 8 ? 4 : 0),
+              height: 4,
+              decoration: BoxDecoration(
+                color: active
+                    ? const Color(0xFF2C3E50)
+                    : const Color(0xFFE4E9F0),
+                borderRadius: BorderRadius.circular(4),
+              ),
+            ),
+          );
+        }),
+      ),
+    ),
+  ),
+),
+      
+      
       body: CustomScrollView(
         slivers: [
           // Progress
-          SliverToBoxAdapter(child: _progressBar()),
 
           // Step pills
           // SliverToBoxAdapter(child: _stepPills()),
@@ -1507,11 +1487,11 @@ class _PGLocationDetailsScreenState extends State<PGLocationDetailsScreen> {
 
           // ── Form ──────────────────────────────────────────────────────
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverList(
+  padding: const EdgeInsets.fromLTRB(16, 24, 16, 0),
+  sliver: SliverList(
               delegate: SliverChildListDelegate([
                 // Locality
-                _sectionLabel("Locality"),
+                _sectionLabel("Locality *"),
                 TextField(
                   controller: localityCtrl,
                   style: const TextStyle(fontSize: 14),
@@ -1595,7 +1575,7 @@ class _PGLocationDetailsScreenState extends State<PGLocationDetailsScreen> {
                 const SizedBox(height: 20),
 
                 // Landmark / Street
-                _sectionLabel("Landmark/ Street"),
+                _sectionLabel("Landmark/ Street *"),
                 TextField(
                   controller: streetCtrl,
                   style: const TextStyle(fontSize: 14),

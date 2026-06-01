@@ -1,19 +1,4 @@
 // notifications_screen.dart
-//
-// Reads from NotificationService (SharedPreferences).
-// Automatically refreshes when the screen comes into focus (RouteObserver not
-// required – uses WidgetsBindingObserver / didChangeDependencies pattern).
-//
-// Features
-// ─────────────────────────────────────────────────────────────────────────────
-// • Three filter tabs: All · Bookings · Messages
-// • Unread dot + count badge
-// • Swipe-to-delete with confirmation
-// • "Mark all read" button
-// • Pull-to-refresh
-// • Empty state per category
-// • Human-readable relative timestamps
-// • Tapping a tile marks it as read immediately
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';

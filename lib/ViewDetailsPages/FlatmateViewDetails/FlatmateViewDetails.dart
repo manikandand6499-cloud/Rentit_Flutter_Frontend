@@ -1210,31 +1210,33 @@ void _showSheet(
     final ownerName = userObj?['name']?.toString() ??
         userObj?['fullName']?.toString() ?? '';
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () {
-        final propertyId = p['id'];
-        if (propertyId == null) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Property ID not found'),
-              backgroundColor: Colors.red,
-            ),
-          );
-          return;
-        }
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => FlatmateDetailScreen(
-              propertyId: propertyId is int
-                  ? propertyId
-                  : int.tryParse(propertyId.toString()) ?? 0,
-            ),
-          ),
-        );
-      },
-      child: Container(
+return InkWell(
+  borderRadius: BorderRadius.circular(16),
+  onTap: () {
+    final propertyId = p['id'];
+
+    if (propertyId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Property ID not found'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    print("OPENING PROPERTY => $propertyId");
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => FlatmateDetailScreen(
+          propertyId: int.parse(propertyId.toString()),
+        ),
+      ),
+    );
+  },
+  child: Container(
         margin: const EdgeInsets.only(bottom: 16),
         decoration: BoxDecoration(
           color: kCard,

@@ -105,6 +105,8 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
     ),
   };
 
+
+
   // ── Reverse Geocode ────────────────────────────────────────────────────────
   Future<void> _reverseGeocode(double lat, double lng) async {
     try {
@@ -868,6 +870,34 @@ class FlatmateLocationDetailsScreen extends StatefulWidget {
 }
 
 class _FlatmateLocationDetailsScreenState extends State<FlatmateLocationDetailsScreen> {
+
+  static const Color _primaryDark = Color(0xFF1C1C1E);
+
+Widget _buildProgressBar() {
+  const int totalSteps = 7;
+  const int completedStep = 3; // 3/7
+
+  return Row(
+    children: List.generate(totalSteps, (i) {
+      final bool done = i < completedStep;
+
+      return Expanded(
+        child: Container(
+          height: 3,
+          margin: EdgeInsets.only(
+            right: i < totalSteps - 1 ? 2 : 0,
+          ),
+          decoration: BoxDecoration(
+            color: done
+                ? _primaryDark
+                : const Color(0xFFE5E5EA),
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+      );
+    }),
+  );
+}
   final String API_BASE = "https://rentit-18-05.onrender.com";
   final String MAPS_API_KEY = "AIzaSyALDMYAfDXu-dDv5dXd6VuQCJCTsRPG4UY";
 
@@ -1077,92 +1107,7 @@ Future<void> loadExistingData() async {
     {"label": "Verify", "index": 6},
   ];
 
-  // ── Progress Card ─────────────────────────────────────────────────────────
-  Widget _progressBar() {
-    final totalSteps = steps1.length;
-    final current = currentStep + 1;
-    final pct = currentStep == 0 ? 0.0 : currentStep / (totalSteps - 1);
-
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Color(0xffffffff),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            /// 🔹 Top Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                /// LEFT TEXT
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "PROGRESS",
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Color(0xff3D4947),
-                        letterSpacing: 1,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Text(
-                          "${(pct * 100).round()}%",
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xff2f4253),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "Completed",
-                          style: TextStyle(fontSize: 14, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                /// RIGHT CIRCLE INDICATOR
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: pct,
-                        strokeWidth: 5,
-                        backgroundColor: const Color(0xffe5e7eb),
-                        color: const Color(0xff2f4253),
-                      ),
-                      Text(
-                        "$current/$totalSteps",
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
+ 
   // ── Section Label ─────────────────────────────────────────────────────────
   Widget _sectionLabel(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
@@ -1564,26 +1509,64 @@ Future<void> handleNext() async {
     return Scaffold(
       backgroundColor: const Color(0xfff3f4f6),
       appBar: AppBar(
-        title: const Text(
-          "Post property",
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal),
-        ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
-        surfaceTintColor: Colors.white,
-        leading: const BackButton(color: Colors.black),
+  backgroundColor: const Color(0xfff3f4f6),
+  surfaceTintColor: const Color(0xfff3f4f6),
+  elevation: 0,
+
+  leading: Padding(
+    padding: const EdgeInsets.all(8),
+    child: Container(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Color(0xFFE5E7EB)),
       ),
-      body: CustomScrollView(
+      child: const BackButton(color: Colors.black),
+    ),
+  ),
+
+  centerTitle: true,
+
+  title: const Text(
+    "Locality Details",
+    style: TextStyle(
+      color: Color(0xFF1F2937),
+      fontSize: 18,
+      fontWeight: FontWeight.w700,
+    ),
+  ),
+
+  actions: const [
+    Padding(
+      padding: EdgeInsets.only(right: 16),
+      child: Center(
+        child: Text(
+          "3/7",
+          style: TextStyle(
+            color: Color(0xFF6B7280),
+            fontSize: 16,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+      ),
+    ),
+  ],
+),
+     body: Column(
+  children: [
+
+  Container(
+  color: const Color(0xfff3f4f6),
+  child: Column(
+    children: [
+      _buildProgressBar(),
+      const SizedBox(height: 36),
+    ],
+  ),
+),
+    Expanded(
+      child: CustomScrollView(
         slivers: [
-          // Progress
-          SliverToBoxAdapter(child: _progressBar()),
-
-          // Step pills
-          // SliverToBoxAdapter(child: _stepPills()),
-
-          // SliverToBoxAdapter(child: const SizedBox(height: 20)),
-
+        
           // Error banner
           if (topErrorMessage != null)
             SliverToBoxAdapter(
@@ -1741,8 +1724,11 @@ Future<void> handleNext() async {
               ),
             ),
           ),
-        ],
+              ],
       ),
-    );
+    ),
+  ],
+),
+);
   }
 }

@@ -68,15 +68,75 @@ class _ApartmentRentalDetailsScreenState
   }
 
   // ── ALL EXISTING LOGIC — UNTOUCHED ──────────────────────────────────────────
-  void toggleTenant(String val) {
-    setState(() {
-      preferredTenant.contains(val)
-          ? preferredTenant.remove(val)
-          : preferredTenant.add(val);
-    });
-  }
+ void toggleTenant(String val) {
+  setState(() {
+
+    // Anyone clicked
+    if (val == "Anyone") {
+      if (preferredTenant.contains("Anyone")) {
+        preferredTenant.clear(); // unselect all
+      } else {
+        preferredTenant = List.from(tenants); // select all
+      }
+      return;
+    }
+
+    // Other tenant clicked
+    if (preferredTenant.contains(val)) {
+      preferredTenant.remove(val);
+    } else {
+      preferredTenant.add(val);
+    }
+
+    // Remove Anyone if individual option changed
+    preferredTenant.remove("Anyone");
+
+    // If all individual tenants selected, auto select Anyone
+    final otherTenants =
+        tenants.where((e) => e != "Anyone").toList();
+
+    if (otherTenants.every((e) => preferredTenant.contains(e))) {
+      preferredTenant = List.from(tenants);
+    }
+  });
+}
 
   Future<void> handleSubmit() async {
+     if (expectedRent.trim().isEmpty) {
+    showSnack("Please enter Expected Rent");
+    return;
+  }
+
+  if (deposit.trim().isEmpty) {
+    showSnack("Please enter Expected Deposit");
+    return;
+  }
+
+  if (maintenance == "Maintenance Extra" &&
+      maintenanceAmount.trim().isEmpty) {
+    showSnack("Please enter Maintenance Amount");
+    return;
+  }
+
+  if (availableFrom.trim().isEmpty) {
+    showSnack("Please select Available From date");
+    return;
+  }
+
+  if (furnishing.trim().isEmpty) {
+    showSnack("Please select Furnishing");
+    return;
+  }
+
+  if (parking.trim().isEmpty) {
+    showSnack("Please select Parking");
+    return;
+  }
+
+  if (preferredTenant.isEmpty) {
+    showSnack("Please select Preferred Tenant");
+    return;
+  }
     try {
       setState(() => saving = true);
 

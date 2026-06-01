@@ -10,6 +10,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:geolocator/geolocator.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
+// GLOBAL COLOR CONSTANTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+const Color _kCardBg      = Color(0xFFFFFFFF);
+const Color _kCardBorder  = Color(0xFFE8ECF0);
+const Color _kLabelColor  = Color(0xFF8A97A8);
+const Color _kPrimaryText = Color(0xFF1A2332);
+const Color _kProgressFg  = Color(0xFF2C3E50);
+const Color _kProgressBg  = Color(0xFFE4E9F0);
+
+// ─────────────────────────────────────────────────────────────────────────────
 // FULL-SCREEN MAP PICKER MODAL
 // ─────────────────────────────────────────────────────────────────────────────
 class FullScreenMapPicker extends StatefulWidget {
@@ -69,10 +80,7 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
     _pinBounce = Tween<double>(begin: 0, end: -16).animate(
       CurvedAnimation(parent: _pinAnimController, curve: Curves.easeOut),
     );
-    localityCtrl.clear(); // ✅ FORCE EMPTY
-
-    // ❌ DELETE this line
-    // Future.microtask(() => _reverseGeocode(latitude!, longitude!));
+    localityCtrl.clear();
   }
 
   @override
@@ -112,14 +120,12 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
 
       final res = await http.get(Uri.parse(url));
 
-      /// ✅ DEBUG HERE
       print("STATUS: ${res.statusCode}");
       print("BODY: ${res.body}");
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
 
-        /// ❗ CHECK STATUS
         if (data["status"] != "OK") {
           print("GEOCODE ERROR: ${data["status"]}");
           return;
@@ -150,12 +156,6 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
               street = comp["long_name"];
             }
           }
-
-          final finalLocality = area.isNotEmpty
-              ? area
-              : (locality.isNotEmpty
-                    ? locality
-                    : formattedAddress.split(",").first);
 
           if (mounted) {
             setState(() {
@@ -335,45 +335,33 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
                 target: LatLng(widget.initialLat, widget.initialLng),
                 zoom: 15,
               ),
-
-              /// 🔥 CITY RESTRICTION (MAIN FIX)
               cameraTargetBounds: CameraTargetBounds(
                 cityBounds[widget.selectedCity]!,
               ),
-
               onMapCreated: (ctrl) {
                 _mapController = ctrl;
                 setState(() => mapReady = true);
-
                 _reverseGeocode(widget.initialLat, widget.initialLng);
               },
-
               myLocationEnabled: false,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               mapToolbarEnabled: false,
               buildingsEnabled: true,
               compassEnabled: false,
-
-              /// 🔥 USER DRAG
               onCameraMove: (pos) {
                 latitude = pos.target.latitude;
                 longitude = pos.target.longitude;
-
                 if (!mapMoving) {
                   setState(() => mapMoving = true);
                   _pinAnimController.forward();
                 }
               },
-
-              /// 🔥 AFTER DRAG STOP
               onCameraIdle: () {
                 setState(() => mapMoving = false);
                 _pinAnimController.reverse();
                 HapticFeedback.lightImpact();
-
                 if (_debounce?.isActive ?? false) _debounce!.cancel();
-
                 _debounce = Timer(const Duration(milliseconds: 450), () {
                   if (latitude != null && longitude != null) {
                     _reverseGeocode(latitude!, longitude!);
@@ -401,7 +389,6 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Tooltip bubble
                     AnimatedOpacity(
                       opacity: mapMoving ? 1 : 0,
                       duration: const Duration(milliseconds: 200),
@@ -432,7 +419,6 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
                       ),
                     ),
                     const SizedBox(height: 4),
-                    // Pin icon
                     Icon(
                       Icons.location_pin,
                       size: mapMoving ? 56 : 48,
@@ -469,7 +455,6 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
           SafeArea(
             child: Column(
               children: [
-                // App bar row
                 Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -477,13 +462,11 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
                   ),
                   child: Row(
                     children: [
-                      // Back button
                       _CircleButton(
                         icon: Icons.arrow_back,
                         onTap: () => Navigator.pop(context),
                       ),
                       const SizedBox(width: 10),
-                      // Search field
                       Expanded(
                         child: Container(
                           decoration: BoxDecoration(
@@ -696,7 +679,6 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                // Locality name (bold)
                                 resolvedLocality.isNotEmpty
                                     ? Text(
                                         resolvedLocality,
@@ -711,13 +693,10 @@ class _FullScreenMapPickerState extends State<FullScreenMapPicker>
                                         width: 120,
                                         decoration: BoxDecoration(
                                           color: Colors.grey[200],
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
+                                          borderRadius: BorderRadius.circular(4),
                                         ),
                                       ),
                                 const SizedBox(height: 4),
-                                // Full address
                                 resolvedAddress.isNotEmpty
                                     ? Text(
                                         resolvedAddress,
@@ -859,8 +838,6 @@ class _CircleButton extends StatelessWidget {
 
 class ApartmentLocationDetailsScreen extends StatefulWidget {
   final String selectedCity;
-
-  // ✅ Correct field name
   final int apartmentId;
 
   const ApartmentLocationDetailsScreen({
@@ -874,13 +851,17 @@ class ApartmentLocationDetailsScreen extends StatefulWidget {
       _ApartmentLocationDetailsScreenState();
 }
 
-class _ApartmentLocationDetailsScreenState extends State<ApartmentLocationDetailsScreen> {
-  final String API_BASE = "https://rentit-18-05.onrender.com";
+class _ApartmentLocationDetailsScreenState
+    extends State<ApartmentLocationDetailsScreen> {
+  final String API_BASE   = "https://rentit-18-05.onrender.com";
   final String MAPS_API_KEY = "AIzaSyALDMYAfDXu-dDv5dXd6VuQCJCTsRPG4UY";
 
   final TextEditingController localityCtrl = TextEditingController();
-  final TextEditingController streetCtrl = TextEditingController();
-  final int currentStep = 3; // Property details = step 2
+  final TextEditingController streetCtrl   = TextEditingController();
+
+  // currentStep index for progress bar (0-based, locality = index 2 → 3 filled)
+  static const int _kCurrentStep  = 3; // 3 of 7 segments filled
+  static const int _kTotalSteps   = 7;
 
   double? latitude;
   double? longitude;
@@ -891,21 +872,11 @@ class _ApartmentLocationDetailsScreenState extends State<ApartmentLocationDetail
   Timer? _localityDebounce;
   String? topErrorMessage;
 
-  final List<String> stepLabels = [
-    "Room Details",
-    "Property details",
-    "Locality details",
-    "Amenities",
-    "Photos",
-    "Contact",
-    "Verify",
-  ];
-
   final Map<String, LatLng> cityCoordinates = {
-    "Chennai": LatLng(13.0827, 80.2707),
+    "Chennai":    LatLng(13.0827, 80.2707),
     "Coimbatore": LatLng(11.0168, 76.9558),
-    "Bengaluru": LatLng(12.9716, 77.5946),
-    "Hyderabad": LatLng(17.3850, 78.4867),
+    "Bengaluru":  LatLng(12.9716, 77.5946),
+    "Hyderabad":  LatLng(17.3850, 78.4867),
   };
 
   @override
@@ -913,7 +884,7 @@ class _ApartmentLocationDetailsScreenState extends State<ApartmentLocationDetail
     super.initState();
     final coords =
         cityCoordinates[widget.selectedCity] ?? LatLng(13.0827, 80.2707);
-    latitude = coords.latitude;
+    latitude  = coords.latitude;
     longitude = coords.longitude;
     loadExistingData();
   }
@@ -926,258 +897,110 @@ class _ApartmentLocationDetailsScreenState extends State<ApartmentLocationDetail
     super.dispose();
   }
 
-  // ── Step Pills ────────────────────────────────────────────────────────────
-  Widget _stepPills() {
-    final visibleSteps = [
-      "Room Details",
-      "Property details",
-      "Locality details",
-      "Amenities",
-      "Photos",
-      "Contact",
-    ];
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Row(
-        children: visibleSteps.asMap().entries.map((entry) {
-          final i = entry.key;
-          final label = entry.value;
-          final isCurrent = i == currentStep;
-          final isCompleted = i < currentStep;
-
-          Color bg;
-          Color fg;
-          BorderSide border;
-
-          if (isCurrent) {
-            bg = const Color(0xff2f4253);
-            fg = Colors.white;
-            border = BorderSide.none;
-          } else if (isCompleted) {
-            bg = const Color(0xffe6f4f1);
-            fg = const Color(0xff2f4253);
-            border = const BorderSide(color: Color(0xff2f4253), width: 1);
-          } else {
-            bg = Colors.grey.shade100;
-            fg = Colors.grey.shade500;
-            border = BorderSide(color: Colors.grey.shade300, width: 1);
-          }
-
-          return Container(
-            margin: const EdgeInsets.only(right: 10),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+  // ── Top Progress Bar ───────────────────────────────────────────────────────
+  /// Renders 7 equal segments; the first [_kCurrentStep] are filled dark.
+  Widget _topProgressBar() {
+    return Row(
+      children: List.generate(_kTotalSteps, (i) {
+        return Expanded(
+          child: Container(
+            margin: EdgeInsets.only(right: i < _kTotalSteps - 1 ? 5 : 0),
+            height: 3.5,
             decoration: BoxDecoration(
-              color: bg,
-              borderRadius: BorderRadius.circular(30),
-              border: Border.fromBorderSide(border),
+              color: i < _kCurrentStep ? _kProgressFg : _kProgressBg,
+              borderRadius: BorderRadius.circular(4),
             ),
-            child: Text(
-              label,
-              style: TextStyle(
-                color: fg,
-                fontSize: 12,
-                fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
-              ),
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
-// ✅ loadExistingData()
-
-Future<void> loadExistingData() async {
-  final prefs = await SharedPreferences.getInstance();
-  final token = prefs.getString("token");
-
-  // ✅ Now this works correctly
-  final int apartmentId = widget.apartmentId;
-
-  if (token == null || token.isEmpty) return;
-
-  try {
-    final res = await http.get(
-      Uri.parse("$API_BASE/apartment/$apartmentId"),
-      headers: {
-        "Authorization": "Bearer $token",
-        "Content-Type": "application/json",
-      },
-    );
-
-    print("📦 APARTMENT LOCATION RESPONSE: ${res.body}");
-
-    if (res.statusCode == 200) {
-      final Map<String, dynamic> data =
-          jsonDecode(res.body);
-
-      if (!mounted) return;
-
-      setState(() {
-        localityCtrl.text =
-            data["locality"]?.toString() ?? "";
-
-        streetCtrl.text =
-            data["street"]?.toString() ??
-            data["landmark"]?.toString() ??
-            "";
-
-        if (data["latitude"] != null) {
-          latitude =
-              (data["latitude"] as num).toDouble();
-        }
-
-        if (data["longitude"] != null) {
-          longitude =
-              (data["longitude"] as num).toDouble();
-        }
-
-        selectedAddress =
-            data["address"]?.toString() ??
-            data["locality"]?.toString() ??
-            "";
-      });
-    } else {
-      print("❌ Failed to fetch apartment data: ${res.statusCode}");
-      print(res.body);
-    }
-  } catch (e) {
-    debugPrint("❌ location load error: $e");
-  }
-}
-  final List<Map<String, dynamic>> steps1 = [
-    {"label": "Basic", "index": 0},
-    {"label": "Property details", "index": 1},
-    {"label": "Amenities", "index": 2},
-    {"label": "Price details", "index": 3},
-    {"label": "Photos", "index": 4},
-    {"label": "Contact", "index": 5},
-    {"label": "Verify", "index": 6},
-  ];
-  
-
-  // ── Progress Card ─────────────────────────────────────────────────────────
-  Widget _progressBar() {
-    final totalSteps = steps1.length;
-    final current = currentStep + 1;
-    final pct = currentStep == 0 ? 0.0 : currentStep / (totalSteps - 1);
-
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: Color(0xffffffff),
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            /// 🔹 Top Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                /// LEFT TEXT
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      "PROGRESS",
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Color(0xff3D4947),
-                        letterSpacing: 1,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Text(
-                          "${(pct * 100).round()}%",
-                          style: const TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xff2f4253),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        const Text(
-                          "Completed",
-                          style: TextStyle(fontSize: 14, color: Colors.black54),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                /// RIGHT CIRCLE INDICATOR
-                SizedBox(
-                  width: 50,
-                  height: 50,
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      CircularProgressIndicator(
-                        value: pct,
-                        strokeWidth: 5,
-                        backgroundColor: const Color(0xffe5e7eb),
-                        color: const Color(0xff2f4253),
-                      ),
-                      Text(
-                        "$current/$totalSteps",
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
+          ),
+        );
+      }),
     );
   }
 
   // ── Section Label ─────────────────────────────────────────────────────────
   Widget _sectionLabel(String text) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
-    child: Text(
-      text,
-      style: const TextStyle(
-        fontWeight: FontWeight.w600,
-        fontSize: 14,
-        color: Color(0xff2f4253),
-      ),
-    ),
-  );
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 14,
+            color: Color(0xff2f4253),
+          ),
+        ),
+      );
 
   // ── Styled Input ──────────────────────────────────────────────────────────
   InputDecoration _inputDec(String hint, {Widget? suffix}) => InputDecoration(
-    hintText: hint,
-    hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
-    suffixIcon: suffix,
-    filled: true,
-    fillColor: Colors.white,
-    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-    border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide(color: Colors.grey.shade300),
-    ),
-    enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: BorderSide(color: Colors.grey.shade300),
-    ),
-    focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(10),
-      borderSide: const BorderSide(color: Color(0xff2f4253), width: 1.5),
-    ),
-  );
+        hintText: hint,
+        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: BorderSide(color: Colors.grey.shade300),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xff2f4253), width: 1.5),
+        ),
+      );
+
+  // ── Load Existing Data ────────────────────────────────────────────────────
+  Future<void> loadExistingData() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString("token");
+    final int apartmentId = widget.apartmentId;
+
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final res = await http.get(
+        Uri.parse("$API_BASE/apartment/$apartmentId"),
+        headers: {
+          "Authorization": "Bearer $token",
+          "Content-Type": "application/json",
+        },
+      );
+
+      print("📦 APARTMENT LOCATION RESPONSE: ${res.body}");
+
+      if (res.statusCode == 200) {
+        final Map<String, dynamic> data = jsonDecode(res.body);
+
+        if (!mounted) return;
+
+        setState(() {
+          localityCtrl.text = data["locality"]?.toString() ?? "";
+          streetCtrl.text   = data["street"]?.toString() ??
+              data["landmark"]?.toString() ??
+              "";
+
+          if (data["latitude"] != null) {
+            latitude = (data["latitude"] as num).toDouble();
+          }
+          if (data["longitude"] != null) {
+            longitude = (data["longitude"] as num).toDouble();
+          }
+
+          selectedAddress = data["address"]?.toString() ??
+              data["locality"]?.toString() ??
+              "";
+        });
+      } else {
+        print("❌ Failed to fetch apartment data: ${res.statusCode}");
+        print(res.body);
+      }
+    } catch (e) {
+      debugPrint("❌ location load error: $e");
+    }
+  }
 
   // ── Locality Search ───────────────────────────────────────────────────────
   Future<void> _searchLocality(String query) async {
@@ -1187,21 +1010,20 @@ Future<void> loadExistingData() async {
     }
     setState(() => _localityLoading = true);
     try {
-      final url =
-          "https://maps.googleapis.com/maps/api/place/autocomplete/json"
+      final url = "https://maps.googleapis.com/maps/api/place/autocomplete.json"
           "?input=${Uri.encodeComponent(query)}"
           "&key=$MAPS_API_KEY"
           "&locationbias=circle:50000@$latitude,$longitude";
       final res = await http.get(Uri.parse(url));
       if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
+        final data        = jsonDecode(res.body);
         final predictions = data["predictions"] as List? ?? [];
         setState(() {
           _localitySuggestions = predictions
               .where(
-                (p) => (p["description"] as String).toLowerCase().contains(
-                  widget.selectedCity.toLowerCase(),
-                ),
+                (p) => (p["description"] as String)
+                    .toLowerCase()
+                    .contains(widget.selectedCity.toLowerCase()),
               )
               .take(5)
               .map<Map<String, dynamic>>(
@@ -1220,11 +1042,12 @@ Future<void> loadExistingData() async {
     }
   }
 
-  Future<void> _selectLocalityPlace(String placeId, String description) async {
+  Future<void> _selectLocalityPlace(
+      String placeId, String description) async {
     try {
-      if (!description.toLowerCase().contains(
-        widget.selectedCity.toLowerCase(),
-      )) {
+      if (!description
+          .toLowerCase()
+          .contains(widget.selectedCity.toLowerCase())) {
         showSnack("Please select location inside ${widget.selectedCity}");
         return;
       }
@@ -1236,13 +1059,13 @@ Future<void> loadExistingData() async {
       final res = await http.get(Uri.parse(url));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        final loc = data["result"]["geometry"]["location"];
+        final loc  = data["result"]["geometry"]["location"];
         setState(() {
-          latitude = (loc["lat"] as num).toDouble();
+          latitude  = (loc["lat"] as num).toDouble();
           longitude = (loc["lng"] as num).toDouble();
-          localityCtrl.text = description;
-          selectedAddress = description;
-          _localitySuggestions = [];
+          localityCtrl.text      = description;
+          selectedAddress        = description;
+          _localitySuggestions   = [];
         });
       }
     } catch (e) {
@@ -1256,20 +1079,20 @@ Future<void> loadExistingData() async {
       MaterialPageRoute(
         fullscreenDialog: true,
         builder: (_) => FullScreenMapPicker(
-          initialLat: latitude!,
-          initialLng: longitude!,
-          mapsApiKey: MAPS_API_KEY,
+          initialLat:   latitude!,
+          initialLng:   longitude!,
+          mapsApiKey:   MAPS_API_KEY,
           selectedCity: widget.selectedCity,
         ),
       ),
     );
     if (result != null && mounted) {
       setState(() {
-        latitude = result["latitude"];
-        longitude = result["longitude"];
+        latitude        = result["latitude"];
+        longitude       = result["longitude"];
         selectedAddress = result["address"] ?? "";
         if ((result["locality"] as String? ?? "").isNotEmpty) {
-          localityCtrl.text = result["locality"]; // 🔥 correct
+          localityCtrl.text = result["locality"];
         }
         if ((result["street"] as String? ?? "").isNotEmpty &&
             streetCtrl.text.isEmpty) {
@@ -1308,8 +1131,7 @@ Future<void> loadExistingData() async {
       };
 
       final cityBound = bounds[widget.selectedCity]!;
-      final isInside =
-          lat >= cityBound.southwest.latitude &&
+      final isInside  = lat >= cityBound.southwest.latitude &&
           lat <= cityBound.northeast.latitude &&
           lng >= cityBound.southwest.longitude &&
           lng <= cityBound.northeast.longitude;
@@ -1326,7 +1148,7 @@ Future<void> loadExistingData() async {
       }
 
       setState(() {
-        latitude = lat;
+        latitude  = lat;
         longitude = lng;
       });
       await _openMapPicker();
@@ -1340,73 +1162,61 @@ Future<void> loadExistingData() async {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // use current location
         GestureDetector(
           onTap: _useCurrentLocation,
-          child: Row(
-            children: const [
-              Icon(
-                Icons.my_location_rounded,
-                color: Color(0xff2f4253),
-                size: 18,
-              ),
+          child: const Row(
+            children: [
+              Icon(Icons.my_location_rounded,
+                  color: Color(0xff2f4253), size: 18),
               SizedBox(width: 6),
               Text(
                 "use current location",
                 style: TextStyle(
-                  color: Color(0xff2f4253),
+                  color:      Color(0xff2f4253),
                   fontWeight: FontWeight.w500,
-                  fontSize: 13,
+                  fontSize:   13,
                 ),
               ),
             ],
           ),
         ),
-
         const SizedBox(height: 10),
-
-        // Map card
         GestureDetector(
           onTap: _openMapPicker,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Stack(
-              children: [
-                SizedBox(
-                  height: 180,
-                  width: double.infinity,
-                  child: AbsorbPointer(
-                    child: GoogleMap(
-                      key: ValueKey("${latitude}_$longitude"),
-                      liteModeEnabled: true,
-                      initialCameraPosition: CameraPosition(
-                        target: LatLng(
-                          latitude ?? 13.0827,
-                          longitude ?? 80.2707,
-                        ),
-                        zoom: 14,
-                      ),
-                      zoomControlsEnabled: false,
-                      myLocationButtonEnabled: false,
-                      compassEnabled: false,
-                      mapToolbarEnabled: false,
-                      markers: {
-                        Marker(
-                          markerId: const MarkerId("selected"),
-                          position: LatLng(
-                            latitude ?? 13.0827,
-                            longitude ?? 80.2707,
-                          ),
-                        ),
-                      },
+            child: SizedBox(
+              height: 180,
+              width:  double.infinity,
+              child: AbsorbPointer(
+                child: GoogleMap(
+                  key: ValueKey("${latitude}_$longitude"),
+                  liteModeEnabled: true,
+                  initialCameraPosition: CameraPosition(
+                    target: LatLng(
+                      latitude  ?? 13.0827,
+                      longitude ?? 80.2707,
                     ),
+                    zoom: 14,
                   ),
+                  zoomControlsEnabled:    false,
+                  myLocationButtonEnabled: false,
+                  compassEnabled:         false,
+                  mapToolbarEnabled:      false,
+                  markers: {
+                    Marker(
+                      markerId: const MarkerId("selected"),
+                      position: LatLng(
+                        latitude  ?? 13.0827,
+                        longitude ?? 80.2707,
+                      ),
+                    ),
+                  },
                 ),
-              ],
+              ),
             ),
           ),
         ),
-
         if (selectedAddress.isNotEmpty) ...[
           const SizedBox(height: 6),
           Text(
@@ -1420,135 +1230,167 @@ Future<void> loadExistingData() async {
     );
   }
 
-  // ── Save ──────────────────────────────────────────────────────────────────
-Future<void> handleNext() async {
-  if (localityCtrl.text.trim().isEmpty) {
-    showSnack("Please enter or select a locality");
-    return;
-  }
-
-  if (streetCtrl.text.trim().isEmpty) {
-    showSnack("Please enter street / area");
-    return;
-  }
-
-  if (latitude == null || longitude == null) {
-    showSnack("Please mark your location on the map");
-    return;
-  }
-
-  try {
-    setState(() => saving = true);
-
-    final prefs = await SharedPreferences.getInstance();
-
-    // ✅ Use apartmentId from widget
-    final int apartmentId = widget.apartmentId;
-
-    // ✅ Get token
-    final String? token = prefs.getString("token");
-
-    if (token == null || token.isEmpty) {
-      showSnack("Session expired. Please login again.");
+  // ── Save & Continue ───────────────────────────────────────────────────────
+  Future<void> handleNext() async {
+    if (localityCtrl.text.trim().isEmpty) {
+      showSnack("Please enter or select a locality");
+      return;
+    }
+    if (streetCtrl.text.trim().isEmpty) {
+      showSnack("Please enter street / area");
+      return;
+    }
+    if (latitude == null || longitude == null) {
+      showSnack("Please mark your location on the map");
       return;
     }
 
-    print("🔑 TOKEN: $token");
-    print("🏢 APARTMENT ID: $apartmentId");
+    try {
+      setState(() => saving = true);
 
-    final response = await http.put(
-      Uri.parse("$API_BASE/apartment/$apartmentId"),
-      headers: {
-        "Authorization": "Bearer $token",
-        "Content-Type": "application/json",
-      },
-      body: jsonEncode({
-        "city": widget.selectedCity,
-        "locality": localityCtrl.text.trim(),
-        "street": streetCtrl.text.trim(),
-        "landmark": streetCtrl.text.trim(),
-        "latitude": latitude,
-        "longitude": longitude,
-      }),
-    );
+      final prefs       = await SharedPreferences.getInstance();
+      final int apartmentId = widget.apartmentId;
+      final String? token   = prefs.getString("token");
 
-    print("📦 STATUS CODE: ${response.statusCode}");
-    print("📦 RESPONSE BODY: ${response.body}");
+      if (token == null || token.isEmpty) {
+        showSnack("Session expired. Please login again.");
+        return;
+      }
 
- if (response.statusCode == 200 || response.statusCode == 201) {
-  if (!mounted) return;
+      print("🔑 TOKEN: $token");
+      print("🏢 APARTMENT ID: $apartmentId");
 
-  Navigator.pushNamed(
-    context,
-    "/apartmentRentalDetails",
-    arguments: {
-      "apartmentId": apartmentId,
-    },
-  );
-} else if (response.statusCode == 401) {
-      showSnack("Unauthorized. Please login again.");
-    } else {
-      final data = jsonDecode(response.body);
-      showSnack(
-        data["message"]?.toString() ??
-            "Failed to save location",
+      final response = await http.put(
+        Uri.parse("$API_BASE/apartment/$apartmentId"),
+        headers: {
+          "Authorization": "Bearer $token",
+          "Content-Type":  "application/json",
+        },
+        body: jsonEncode({
+          "city":      widget.selectedCity,
+          "locality":  localityCtrl.text.trim(),
+          "street":    streetCtrl.text.trim(),
+          "landmark":  streetCtrl.text.trim(),
+          "latitude":  latitude,
+          "longitude": longitude,
+        }),
       );
-    }
-  } catch (e) {
-    showSnack("Error: $e");
-  } finally {
-    if (mounted) {
-      setState(() => saving = false);
+
+      print("📦 STATUS CODE: ${response.statusCode}");
+      print("📦 RESPONSE BODY: ${response.body}");
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        if (!mounted) return;
+        Navigator.pushNamed(
+          context,
+          "/apartmentRentalDetails",
+          arguments: {"apartmentId": apartmentId},
+        );
+      } else if (response.statusCode == 401) {
+        showSnack("Unauthorized. Please login again.");
+      } else {
+        final data = jsonDecode(response.body);
+        showSnack(data["message"]?.toString() ?? "Failed to save location");
+      }
+    } catch (e) {
+      showSnack("Error: $e");
+    } finally {
+      if (mounted) setState(() => saving = false);
     }
   }
-}
+
   void showSnack(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(msg),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        content:   Text(msg),
+        behavior:  SnackBarBehavior.floating,
+        shape:     RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         backgroundColor: Colors.black87,
       ),
     );
   }
 
+  // ── Build ─────────────────────────────────────────────────────────────────
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xfff3f4f6),
+      backgroundColor: const Color(0xffF3F4F6),
+
+      // ── APP BAR ─────────────────────────────────────────────────────────
       appBar: AppBar(
-        title: const Text(
-          "Post property",
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.normal),
+        backgroundColor:  _kCardBg,
+        elevation:        0,
+        surfaceTintColor: Colors.transparent,
+
+        // Back button – rounded square
+        leading: GestureDetector(
+          onTap: () => Navigator.maybePop(context),
+          child: Container(
+            margin: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color:        const Color(0xFFF4F6F9),
+              borderRadius: BorderRadius.circular(10),
+              border:       Border.all(color: _kCardBorder),
+            ),
+            child: const Icon(
+              Icons.chevron_left_rounded,
+              color: _kPrimaryText,
+              size: 22,
+            ),
+          ),
         ),
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        elevation: 0,
-        surfaceTintColor: Colors.white,
-        leading: const BackButton(color: Colors.black),
+
+        centerTitle: true,
+
+        title: const Text(
+          "Locality Details",
+          style: TextStyle(
+            color:      _kPrimaryText,
+            fontSize:   17,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+
+        // "3 / 7" step counter
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 16),
+            child: Center(
+              child: Text(
+                "3 / 7",
+                style: TextStyle(
+                  color:      _kLabelColor,
+                  fontSize:   13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ),
+        ],
+
+        // Thin progress bar below AppBar
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(14),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: _topProgressBar(),
+          ),
+        ),
       ),
+
+      // ── BODY ────────────────────────────────────────────────────────────
       body: CustomScrollView(
         slivers: [
-          // Progress
-          SliverToBoxAdapter(child: _progressBar()),
-
-          // Step pills
-          // SliverToBoxAdapter(child: _stepPills()),
-
-          // SliverToBoxAdapter(child: const SizedBox(height: 20)),
 
           // Error banner
           if (topErrorMessage != null)
             SliverToBoxAdapter(
               child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 16),
+                margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 10,
-                ),
+                    horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
-                  color: Colors.red.shade600,
+                  color:        Colors.red.shade600,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: Text(
@@ -1559,12 +1401,13 @@ Future<void> handleNext() async {
               ),
             ),
 
-          // ── Form ──────────────────────────────────────────────────────
+          // ── Form ────────────────────────────────────────────────────────
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                // Locality
+
+                // Locality field
                 _sectionLabel("Locality"),
                 TextField(
                   controller: localityCtrl,
@@ -1582,41 +1425,41 @@ Future<void> handleNext() async {
                         ? const Padding(
                             padding: EdgeInsets.all(12),
                             child: SizedBox(
-                              width: 16,
+                              width:  16,
                               height: 16,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             ),
                           )
                         : localityCtrl.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                           onPressed: () {
-  localityCtrl.clear();
-  setState(() => _localitySuggestions = []);
-}
-                          )
-                        : null,
+                            ? IconButton(
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: () {
+                                  localityCtrl.clear();
+                                  setState(() => _localitySuggestions = []);
+                                },
+                              )
+                            : null,
                   ),
                 ),
 
-                // Suggestions
+                // Locality suggestions dropdown
                 if (_localitySuggestions.isNotEmpty)
                   Container(
                     margin: const EdgeInsets.only(top: 4),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color:        Colors.white,
                       borderRadius: BorderRadius.circular(10),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.08),
+                          color:      Colors.black.withOpacity(0.08),
                           blurRadius: 8,
                         ),
                       ],
                     ),
                     child: ListView.separated(
                       shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: _localitySuggestions.length,
+                      physics:    const NeverScrollableScrollPhysics(),
+                      itemCount:  _localitySuggestions.length,
                       separatorBuilder: (_, __) =>
                           Divider(height: 1, color: Colors.grey.shade200),
                       itemBuilder: (_, i) {
@@ -1626,7 +1469,7 @@ Future<void> handleNext() async {
                           leading: const Icon(
                             Icons.location_on_outlined,
                             color: Color(0xff2f4253),
-                            size: 18,
+                            size:  18,
                           ),
                           title: Text(
                             item["description"],
@@ -1643,16 +1486,16 @@ Future<void> handleNext() async {
 
                 const SizedBox(height: 20),
 
-                // Map
+                // Map preview
                 _mapPreview(),
 
                 const SizedBox(height: 20),
 
-                // Landmark / Street
-                _sectionLabel("Landmark/ Street"),
+                // Landmark / Street field
+                _sectionLabel("Landmark / Street"),
                 TextField(
                   controller: streetCtrl,
-                  style: const TextStyle(fontSize: 14),
+                  style:      const TextStyle(fontSize: 14),
                   decoration: _inputDec("Enter street"),
                 ),
 
@@ -1661,37 +1504,39 @@ Future<void> handleNext() async {
             ),
           ),
 
-          // Next button
+          // ── Save & Continue button ───────────────────────────────────────
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
             sliver: SliverToBoxAdapter(
-              child: ElevatedButton(
-                onPressed: saving ? null : handleNext,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xff2f4253),
-                  padding: const EdgeInsets.symmetric(vertical: 15),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                height: 52,
+                child: ElevatedButton(
+                  onPressed: saving ? null : handleNext,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xff2f4253),
+                    elevation:       0,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                  elevation: 0,
+                  child: saving
+                      ? const SizedBox(
+                          width:  20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            color:       Colors.white,
+                            strokeWidth: 2,
+                          ),
+                        )
+                      : const Text(
+                          "Save and Continue",
+                          style: TextStyle(
+                            color:      Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize:   15,
+                          ),
+                        ),
                 ),
-                child: saving
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Text(
-                        "Save and Continue",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                        ),
-                      ),
               ),
             ),
           ),

@@ -9,6 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+
   flutter_riverpod: ^3.2.1
   dio: ^5.9.2
   http: ^1.6.0
@@ -34,7 +35,7 @@ dependencies:
   cupertino_icons: ^1.0.9
   app_settings: ^7.0.0
   just_audio: ^0.9.40
-
+  video_player: ^2.9.1
 
 dev_dependencies:
   flutter_test:

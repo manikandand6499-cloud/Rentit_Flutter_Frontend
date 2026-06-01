@@ -1,23 +1,41 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rentit/feature/visit/VisitRepository.dart';
 
-final visitRepoProvider = Provider((ref) => VisitRepository());
+final visitRepoProvider =
+    Provider((ref) => VisitRepository());
 
-// ── Tenant: visits the logged-in user booked ─────────────────────────────
+// ─────────────────────────────────────────────
+// TENANT VISITS
+// ─────────────────────────────────────────────
 
-final visitProvider = AsyncNotifierProvider<VisitNotifier, List<dynamic>>(
+final visitProvider =
+    AsyncNotifierProvider<VisitNotifier, List<dynamic>>(
   VisitNotifier.new,
 );
 
-class VisitNotifier extends AsyncNotifier<List<dynamic>> {
-  VisitRepository get _repo => ref.read(visitRepoProvider);
+class VisitNotifier
+    extends AsyncNotifier<List<dynamic>> {
+
+  VisitRepository get _repo =>
+      ref.read(visitRepoProvider);
 
   @override
-  Future<List<dynamic>> build() => _repo.fetchVisits();
+  Future<List<dynamic>> build() async {
+    final data = await _repo.fetchVisits();
+
+    print(
+      "✅ MY VISITS COUNT => ${data.length}",
+    );
+
+    return data;
+  }
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _repo.fetchVisits());
+
+    state = await AsyncValue.guard(
+      () => _repo.fetchVisits(),
+    );
   }
 
   Future<void> cancelVisit(int id) async {
@@ -26,20 +44,44 @@ class VisitNotifier extends AsyncNotifier<List<dynamic>> {
   }
 }
 
-// ── Owner: visits booked on the owner's properties ───────────────────────
+// ─────────────────────────────────────────────
+// OWNER VISITS
+// ─────────────────────────────────────────────
 
-final ownerVisitProvider = AsyncNotifierProvider<OwnerVisitNotifier, List<dynamic>>(
+final ownerVisitProvider =
+    AsyncNotifierProvider<
+        OwnerVisitNotifier,
+        List<dynamic>>(
   OwnerVisitNotifier.new,
 );
 
-class OwnerVisitNotifier extends AsyncNotifier<List<dynamic>> {
-  VisitRepository get _repo => ref.read(visitRepoProvider);
+class OwnerVisitNotifier
+    extends AsyncNotifier<List<dynamic>> {
+
+  VisitRepository get _repo =>
+      ref.read(visitRepoProvider);
 
   @override
-  Future<List<dynamic>> build() => _repo.fetchOwnerVisits();
+  Future<List<dynamic>> build() async {
+    final data =
+        await _repo.fetchOwnerVisits();
+
+    print(
+      "🏠 OWNER VISITS COUNT => ${data.length}",
+    );
+
+    print(
+      "🏠 OWNER VISITS DATA => $data",
+    );
+
+    return data;
+  }
 
   Future<void> refresh() async {
     state = const AsyncLoading();
-    state = await AsyncValue.guard(() => _repo.fetchOwnerVisits());
+
+    state = await AsyncValue.guard(
+      () => _repo.fetchOwnerVisits(),
+    );
   }
 }

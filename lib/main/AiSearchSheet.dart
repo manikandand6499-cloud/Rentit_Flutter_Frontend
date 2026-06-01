@@ -1,4 +1,4 @@
-// chat_screen.dart
+// Aichat_screen.dart
 
 import 'dart:convert';
 import 'dart:math';
@@ -35,11 +35,11 @@ const _kLanguages = [
 // DATA MODEL
 // =============================================
 
-class ChatMessage {
+class AIChatMessage {
   final String text;
   final bool isUser;
 
-  const ChatMessage({required this.text, required this.isUser});
+  const AIChatMessage({required this.text, required this.isUser});
 }
 
 // =============================================
@@ -58,7 +58,7 @@ class ChatMessage {
 // =============================================
 
 class Aisearchsheet extends StatefulWidget {
-  const Aisearchsheet({super.key, required propertyId, required ownerId});
+  const Aisearchsheet({super.key});
 
   @override
   State<Aisearchsheet> createState() => _AisearchsheetState();
@@ -68,8 +68,8 @@ class _AisearchsheetState extends State<Aisearchsheet>
     with TickerProviderStateMixin {
 
   // ── State ────────────────────────────────
-  final List<ChatMessage> _messages = [
-    const ChatMessage(
+  final List<AIChatMessage> _messages = [
+    const AIChatMessage(
       text: 'Welcome to Real Estate AI Assistant',
       isUser: false,
     ),
@@ -160,7 +160,7 @@ Future<void> _initSpeech() async {
     if (text.isEmpty) return;
 
     setState(() {
-      _messages.add(ChatMessage(text: text, isUser: true));
+      _messages.add(AIChatMessage(text: text, isUser: true));
       _loading = true;
     });
 
@@ -200,7 +200,7 @@ final res = await http.post(
     _loading = false;
 
     _messages.add(
-      ChatMessage(
+      AIChatMessage(
         text: data['reply']
               ?.toString()
               ?? 'No response',
@@ -219,7 +219,7 @@ final res = await http.post(
     _loading = false;
 
     _messages.add(
-      ChatMessage(
+      AIChatMessage(
         text: 'Server Error. Please try again.',
         isUser: false,
       ),
@@ -382,7 +382,7 @@ final res = await http.post(
     );
   }
 
-  Widget _buildMessageBubble(ChatMessage msg) {
+  Widget _buildMessageBubble(AIChatMessage msg) {
     final isUser = msg.isUser;
 
     return Align(

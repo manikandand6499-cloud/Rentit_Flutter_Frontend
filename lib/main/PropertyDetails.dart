@@ -1,3 +1,4 @@
+
 // PropertyDetails.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -13,20 +14,23 @@ import 'package:rentit/feature/like/provider/like_provider.dart';
 // ─── Theme ────────────────────────────────────────────────────────────────────
 
 class _C {
-  static const primary = Color(0xFF2f4253);
-  static const primaryDark = Color(0xFF2f4253);
-  static const primaryLight = Color.fromARGB(255, 217, 234, 250);
-  static const accent = Color.fromARGB(255, 82, 105, 125);
-  static const bg = Color(0xFFffffff);
-  static const card = Color(0xFFFFFFFF);
-  static const text1 = Color(0xFF0D1B2A);
-  static const text2 = Color(0xFF4A5568);
-  static const text3 = Color(0xFF9AA5B4);
-  static const border = Color(0xFFEDF0F4);
-  static const gold = Color(0xFFF59E0B);
-  static const red = Color(0xFFEF4444);
-  static const blue = Color(0xFF3B82F6);
-  static const orange = Color(0xFFF97316);
+  static const primary      = Color(0xFF1B2D3E);
+  static const primaryDark  = Color(0xFF1B2D3E);
+  static const primaryLight = Color(0xFFEEF3F8);
+  static const accent       = Color(0xFF2F4253);
+  static const bg           = Color(0xFFF5F6FA);
+  static const card         = Color(0xFFFFFFFF);
+  static const text1        = Color(0xFF0D1B2A);
+  static const text2        = Color(0xFF4A5568);
+  static const text3        = Color(0xFF9AA5B4);
+  static const border       = Color(0xFFE8ECF2);
+  static const gold         = Color(0xFFF59E0B);
+  static const red          = Color(0xFFEF4444);
+  static const blue         = Color(0xFF3B82F6);
+  static const orange       = Color(0xFFF97316);
+  static const green        = Color(0xFF10B981);
+  static const tagBg        = Color(0xFFFFF4E0);
+  static const tagFg        = Color(0xFFB45309);
 }
 
 // ─── Main Screen ──────────────────────────────────────────────────────────────
@@ -49,15 +53,8 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
   int _activeImg = 0;
   bool _descExpanded = false;
   bool _rulesExpanded = false;
-  bool _amenExpanded = false;
   bool _isLiked = false;
   bool _likeLoading = false;
-
-  // Similar & recently viewed lists from API
-  List<Map<String, dynamic>> _similarProps = [];
-  List<Map<String, dynamic>> _recentProps = [];
-  bool _similarLoading = false;
-  bool _recentLoading = false;
 
   late PageController _imgCtrl;
   late AnimationController _fadeCtrl;
@@ -71,7 +68,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
     _imgCtrl = PageController();
     _fadeCtrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 600),
+      duration: const Duration(milliseconds: 500),
     );
     _fadeAnim = CurvedAnimation(parent: _fadeCtrl, curve: Curves.easeOut);
     _load();
@@ -84,7 +81,6 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
     super.dispose();
   }
 
-  // Sync like state safely — only call after mount
   void _syncLike() {
     if (!mounted) return;
     final likeState = ref.read(likeProvider);
@@ -101,7 +97,7 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
     HapticFeedback.lightImpact();
     setState(() {
       _likeLoading = true;
-      _isLiked = !_isLiked; // Optimistic update
+      _isLiked = !_isLiked;
     });
     try {
       await ref.read(likeProvider.notifier).toggle(widget.propertyId);
@@ -113,137 +109,51 @@ class _PropertyDetailScreenState extends ConsumerState<PropertyDetailScreen>
         if (mounted) setState(() => _isLiked = liked);
       });
     } catch (_) {
-      // Revert optimistic update on error
       if (mounted) setState(() => _isLiked = !_isLiked);
     } finally {
       if (mounted) setState(() => _likeLoading = false);
     }
   }
 
-Future<void> _load() async {
-  if (!mounted) return;
-  setState(() {
-    _loading = true;
-    _error = null;
-  });
-
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString("token");
-
-    final headers = {
-      "Authorization": "Bearer $token",
-      "Content-Type": "application/json",
-    };
-
-    // Increase view count (fire-and-forget, don't block on failure)
+  Future<void> _load() async {
+    if (!mounted) return;
+    setState(() { _loading = true; _error = null; });
     try {
-      await http.post(
-        Uri.parse("$_base/property/${widget.propertyId}/view"),
-        headers: headers,
-      );
-    } catch (_) {}
-
-    // Fetch property
-    final response = await http.get(
-      Uri.parse("$_base/property/${widget.propertyId}"),
-      headers: headers,
-    );
-
-    if (!mounted) return;
-
-    if (response.statusCode == 200) {
-      setState(() {
-        _prop = jsonDecode(response.body);
-        _loading = false;
-      });
-      _fadeCtrl.forward();   // trigger the fade-in animation
-      _syncLike();           // sync like state after data loads
-    } else {
-      setState(() {
-        _error = "Failed to load property (${response.statusCode})";
-        _loading = false;
-      });
-    }
-  } catch (e) {
-    if (!mounted) return;
-    setState(() {
-      _error = e.toString();
-      _loading = false;
-    });
-  }
-}
-
-
-  Future<void> _loadSimilar(
-    Map<String, dynamic> prop,
-    Map<String, String> headers,
-  ) async {
-    if (!mounted) return;
-    setState(() => _similarLoading = true);
-    try {
-      final city = prop['city'] ?? '';
-      final type = prop['propertyType'] ?? '';
-      final res = await http.get(
-        Uri.parse(
-          "$_base/property?city=${Uri.encodeComponent(city)}&propertyType=${Uri.encodeComponent(type)}&limit=6",
-        ),
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString("token");
+      final headers = {
+        "Authorization": "Bearer $token",
+        "Content-Type": "application/json",
+      };
+      try {
+        await http.post(
+          Uri.parse("$_base/property/${widget.propertyId}/view"),
+          headers: headers,
+        );
+      } catch (_) {}
+      final response = await http.get(
+        Uri.parse("$_base/property/${widget.propertyId}"),
         headers: headers,
       );
       if (!mounted) return;
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        final List<dynamic> list = data is List
-            ? data
-            : (data['properties'] ?? data['data'] ?? []);
-        // Exclude the current property from similar list
-        final filtered = list
-            .whereType<Map<String, dynamic>>()
-            .where(
-              (p) =>
-                  (p['id']?.toString() ?? '') != widget.propertyId.toString(),
-            )
-            .take(6)
-            .toList();
-        if (mounted) setState(() => _similarProps = filtered);
+      if (response.statusCode == 200) {
+        setState(() {
+          _prop = jsonDecode(response.body);
+          _loading = false;
+        });
+        _fadeCtrl.forward();
+        _syncLike();
+      } else {
+        setState(() {
+          _error = "Failed to load property (${response.statusCode})";
+          _loading = false;
+        });
       }
-    } catch (_) {
-      // Fail silently — similar props are non-critical
-    } finally {
-      if (mounted) setState(() => _similarLoading = false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() { _error = e.toString(); _loading = false; });
     }
   }
-
-  // Future<void> _loadRecentlyViewed(Map<String, String> headers) async {
-  //   if (!mounted) return;
-  //   setState(() => _recentLoading = true);
-  //   try {
-  //     final res = await http.get(
-  //       Uri.parse("$_base/property/recently-viewed"),
-  //       headers: headers,
-  //     );
-  //     if (!mounted) return;
-  //     if (res.statusCode == 200) {
-  //       final data = jsonDecode(res.body);
-  //       final List<dynamic> list = data is List
-  //           ? data
-  //           : (data['properties'] ?? data['data'] ?? []);
-  //       final filtered = list
-  //           .whereType<Map<String, dynamic>>()
-  //           .where(
-  //             (p) =>
-  //                 (p['id']?.toString() ?? '') != widget.propertyId.toString(),
-  //           )
-  //           .take(6)
-  //           .toList();
-  //       if (mounted) setState(() => _recentProps = filtered);
-  //     }
-  //   } catch (_) {
-  //     // Fail silently
-  //   } finally {
-  //     if (mounted) setState(() => _recentLoading = false);
-  //   }
-  // }
 
   // ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -260,10 +170,7 @@ Future<void> _load() async {
     for (int i = rest.length - 1; i >= 0; i--) {
       buf.write(rest[i]);
       count++;
-      if (count == 2 && i != 0) {
-        buf.write(',');
-        count = 0;
-      }
+      if (count == 2 && i != 0) { buf.write(','); count = 0; }
     }
     return "₹${buf.toString().split('').reversed.join()},$last3";
   }
@@ -275,9 +182,7 @@ Future<void> _load() async {
       try {
         final p = jsonDecode(v);
         return p is List ? p : [];
-      } catch (_) {
-        return [v];
-      }
+      } catch (_) { return [v]; }
     }
     if (v is Map) return v.values.toList();
     return [];
@@ -290,9 +195,7 @@ Future<void> _load() async {
         final p = jsonDecode(v);
         if (p is List) return p.join(", ");
         return p.toString();
-      } catch (_) {
-        return v;
-      }
+      } catch (_) { return v; }
     }
     if (v is List) return v.join(", ");
     return v.toString();
@@ -306,32 +209,15 @@ Future<void> _load() async {
       if (diff.inDays > 0) return "${diff.inDays}d ago";
       if (diff.inHours > 0) return "${diff.inHours}h ago";
       return "Just now";
-    } catch (_) {
-      return "Recently";
-    }
+    } catch (_) { return "Recently"; }
   }
 
   String _fmtDate(dynamic v) {
     try {
       final d = DateTime.parse(v.toString());
-      const m = [
-        'Jan',
-        'Feb',
-        'Mar',
-        'Apr',
-        'May',
-        'Jun',
-        'Jul',
-        'Aug',
-        'Sep',
-        'Oct',
-        'Nov',
-        'Dec',
-      ];
+      const m = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
       return "${d.day} ${m[d.month - 1]} ${d.year}";
-    } catch (_) {
-      return v.toString();
-    }
+    } catch (_) { return v.toString(); }
   }
 
   Future<void> _launch(String url) async {
@@ -341,25 +227,21 @@ Future<void> _load() async {
 
   bool get _isPG {
     final p = _prop!;
-    final t = (p['propertyType'] ?? '').toString().toLowerCase();
+    final t  = (p['propertyType']  ?? '').toString().toLowerCase();
     final t2 = (p['propertyType2'] ?? '').toString().toLowerCase();
-    return t.contains('pg') ||
-        t2.contains('pg') ||
-        t.contains('hostel') ||
-        t2.contains('hostel');
+    return t.contains('pg') || t2.contains('pg') ||
+           t.contains('hostel') || t2.contains('hostel');
   }
 
   List<Map<String, dynamic>> _rooms() {
     final p = _prop!;
     final rooms = <Map<String, dynamic>>[];
-
     final raw = p['roomType'];
     if (raw != null) {
       for (final item in _list(raw)) {
         if (item is Map) {
           rooms.add({
-            'name':
-                item['type']?.toString() ?? item['name']?.toString() ?? 'Room',
+            'name': item['type']?.toString() ?? item['name']?.toString() ?? 'Room',
             'rent': item['rent'] ?? item['price'],
             'deposit': item['deposit'],
             'availability': item['availability'] ?? item['slots'],
@@ -368,7 +250,6 @@ Future<void> _load() async {
         }
       }
     }
-
     if (rooms.isEmpty && p['rent'] != null) {
       rooms.add({
         'name': 'Single Room',
@@ -378,104 +259,13 @@ Future<void> _load() async {
         'amenities': [],
       });
     }
-
     return rooms;
-  }
-
-  List<_AmenItem> _pgAmenities() {
-    final p = _prop!;
-    final items = <_AmenItem>[];
-
-    void add(bool condition, IconData icon, String label, {Color? color}) {
-      if (condition) items.add(_AmenItem(icon, label, color ?? _C.primary));
-    }
-
-    final pgAmenText = _text(p['pgAmenities']).toLowerCase();
-
-    add(
-      p['wifi'] == true || pgAmenText.contains('wifi'),
-      Icons.wifi_rounded,
-      "WiFi",
-    );
-    add(
-      p['powerBackup'] == true,
-      Icons.bolt_rounded,
-      "Power Backup",
-      color: _C.gold,
-    );
-    add(p['mess'] == true, Icons.restaurant_rounded, "Mess", color: _C.orange);
-    add(p['commonTV'] == true, Icons.tv_rounded, "Common TV");
-    add(
-      p['gatedCommunity'] == true,
-      Icons.home_work_rounded,
-      "Gated",
-      color: _C.blue,
-    );
-    add(
-      p['gateSecurity'] == true,
-      Icons.security_rounded,
-      "Security",
-      color: _C.blue,
-    );
-    add(
-      p['petAllowed'] == true,
-      Icons.pets_rounded,
-      "Pets OK",
-      color: _C.orange,
-    );
-    add(
-      p['nonVegAllowed'] == true,
-      Icons.restaurant_menu_rounded,
-      "Non-Veg OK",
-    );
-    add(p['warden'] != null, Icons.shield_rounded, "Warden", color: _C.blue);
-    add(p['laundry'] != null, Icons.local_laundry_service_rounded, "Laundry");
-    add(
-      p['roomCleaning'] != null,
-      Icons.cleaning_services_rounded,
-      "Housekeeping",
-    );
-    add(
-      p['waterSupply'] != null,
-      Icons.water_drop_rounded,
-      "Water Supply",
-      color: _C.blue,
-    );
-    add(p['lift'] != null, Icons.elevator_rounded, "Lift");
-    add(p['parking'] != null, Icons.local_parking_rounded, "Parking");
-
-    final existingLabels = items.map((i) => i.label.toLowerCase()).toSet();
-    for (final a in _list(p['pgAmenities']).take(8)) {
-      final name = a.toString().toLowerCase();
-      if (existingLabels.contains(name)) continue;
-      existingLabels.add(name);
-      IconData icon = Icons.check_circle_outline_rounded;
-      Color color = _C.primary;
-      if (name.contains('gym')) icon = Icons.fitness_center_rounded;
-      if (name.contains('pool')) {
-        icon = Icons.pool_rounded;
-        color = _C.blue;
-      }
-      if (name.contains('park')) {
-        icon = Icons.park_rounded;
-        color = Colors.green;
-      }
-      if (name.contains('cctv')) icon = Icons.videocam_rounded;
-      if (name.contains('ac')) {
-        icon = Icons.ac_unit_rounded;
-        color = _C.blue;
-      }
-      items.add(_AmenItem(icon, a.toString(), color));
-    }
-
-    return items;
   }
 
   // ── Build ──────────────────────────────────────────────────────────────────
 
   @override
   Widget build(BuildContext context) {
-    // Listen for like state changes from other screens
     ref.listen(likeProvider, (_, next) {
       next.whenData((likes) {
         final liked = likes.any(
@@ -492,15 +282,10 @@ Future<void> _load() async {
 
     final p = _prop!;
     final images = _list(p['images']);
-    final address = [
-      p['street'],
-      p['locality'],
-      p['landmark'],
-      p['city'],
-      p['pincode'],
-    ].where((e) => e != null && e.toString().trim().isNotEmpty).join(", ");
+    final address = [p['street'], p['locality'], p['landmark'], p['city'], p['pincode']]
+        .where((e) => e != null && e.toString().trim().isNotEmpty)
+        .join(", ");
     final rooms = _isPG ? _rooms() : <Map<String, dynamic>>[];
-    final amenItems = _pgAmenities();
 
     return Scaffold(
       backgroundColor: _C.bg,
@@ -510,37 +295,23 @@ Future<void> _load() async {
         child: CustomScrollView(
           physics: const BouncingScrollPhysics(),
           slivers: [
-            // ── SLIVER APP BAR ──────────────────────────────────────────────
+            // ── SLIVER APP BAR ────────────────────────────────────────────
             SliverAppBar(
-              expandedHeight: 300,
+              expandedHeight: 280,
               pinned: true,
               stretch: true,
               backgroundColor: _C.primaryDark,
               systemOverlayStyle: SystemUiOverlayStyle.light,
               automaticallyImplyLeading: false,
               leading: Padding(
-                padding: const EdgeInsets.all(8),
-                child: _circleBtn(
-                  Icons.arrow_back,
-                  () => Navigator.pop(context),
-                ),
+                padding: const EdgeInsets.all(10),
+                child: _circleBtn(Icons.arrow_back_ios_new_rounded,
+                    () => Navigator.pop(context)),
               ),
               actions: [
                 Padding(
-                  padding: const EdgeInsets.all(8),
-                  child: _circleBtn(
-                    _isLiked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    _likeLoading ? () {} : _toggleLike,
-                    color: _isLiked ? _C.red : Colors.white,
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(right: 8, top: 8, bottom: 8),
-                  child: _circleBtn(Icons.share_rounded, () {
-                    // TODO: Implement share
-                  }),
+                  padding: const EdgeInsets.only(right: 10, top: 10, bottom: 10),
+                  child: _circleBtn(Icons.swap_horiz_rounded, () {}),
                 ),
               ],
               flexibleSpace: FlexibleSpaceBar(
@@ -553,68 +324,50 @@ Future<void> _load() async {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // ── TITLE CARD ────────────────────────────────────────────
+                  // ── TITLE CARD ──────────────────────────────────────────
                   _buildTitleCard(p, address, rooms),
 
-                  _gap(),
+                  _sectionDivider(),
 
-                  // ── DESCRIPTION ──────────────────────────────────────────
+                  // ── ABOUT PROPERTY ─────────────────────────────────────
                   if ((p['propertyDescription'] ?? p['description']) != null)
-                    _buildDescCard(p),
+                    _buildAboutCard(p),
 
                   if ((p['propertyDescription'] ?? p['description']) != null)
-                    _gap(),
+                    _sectionDivider(),
 
-                  // ── ROOM TYPES (PG) ───────────────────────────────────────
-                  if (_isPG && rooms.isNotEmpty) _buildRoomsCard(rooms),
-
-                  if (_isPG && rooms.isNotEmpty) _gap(),
-
-                  // ── OVERVIEW ─────────────────────────────────────────────
+                  // ── OVERVIEW ───────────────────────────────────────────
                   _buildOverviewCard(p),
 
-                  _gap(),
+                  _sectionDivider(),
 
-                  // ── AMENITIES ─────────────────────────────────────────────
-                  if (amenItems.isNotEmpty) _buildAmenitiesCard(amenItems),
+                  // ── ROOM TYPES (PG) ────────────────────────────────────
+                  if (_isPG && rooms.isNotEmpty) ...[
+                    _buildRoomsCard(rooms),
+                    _sectionDivider(),
+                  ],
 
-                  if (amenItems.isNotEmpty) _gap(),
+                  // ── AMENITIES ──────────────────────────────────────────
+                  _buildAmenitiesCard(p),
 
-                  // ── RULES & REGULATIONS ────────────────────────────────────
-                  if (p['rulesAndRegulation'] != null ||
-                      _list(p['restrictions']).isNotEmpty)
-                    _buildRulesCard(p),
+                  _sectionDivider(),
 
-                  if (p['rulesAndRegulation'] != null ||
-                      _list(p['restrictions']).isNotEmpty)
-                    _gap(),
-
-                  // ── PREFERRED GUESTS ──────────────────────────────────────
-                  if (_list(p['preferredGuests']).isNotEmpty ||
-                      _list(p['preferredTenant']).isNotEmpty)
-                    _buildPreferredCard(p),
-
-                  if (_list(p['preferredGuests']).isNotEmpty ||
-                      _list(p['preferredTenant']).isNotEmpty)
-                    _gap(),
-
-                  // ── CONTACT ────────────────────────────────────────────────
+                  // ── CONTACT ────────────────────────────────────────────
                   _buildContactCard(p),
 
-                  _gap(),
+                  _sectionDivider(),
 
-                  // ── NEARBY ────────────────────────────────────────────────
-                  // _buildNearbyCard(p),
-                  _gap(),
+                  // ── NEARBY ─────────────────────────────────────────────
+                  _buildNearbyCard(p),
 
-                  // ── SIMILAR PROPERTIES ────────────────────────────────────
-                  // _buildSimilarSection(p),
+                  _sectionDivider(),
 
-                  // _gap(),
-
-                  // // ── RECENTLY VIEWED ───────────────────────────────────────
-                  // if (_recentProps.isNotEmpty) _buildRecentSection(),
-                  if (_recentProps.isNotEmpty) _gap(),
+                  // ── RULES & REGULATIONS ───────────────────────────────
+                  if (p['rulesAndRegulation'] != null ||
+                      _list(p['restrictions']).isNotEmpty) ...[
+                    _buildRulesCard(p),
+                    _sectionDivider(),
+                  ],
 
                   const SizedBox(height: 110),
                 ],
@@ -623,20 +376,19 @@ Future<void> _load() async {
           ],
         ),
       ),
-
-      // ── STICKY BOTTOM BAR ──────────────────────────────────────────────────
       bottomNavigationBar: _buildBottomBar(p),
     );
   }
 
-  // ══════════════════════════════ SECTIONS ═════════════════════════════════
+  // ══════════════════════════════ SECTIONS ════════════════════════════════
 
-  // ── Image gallery ──────────────────────────────────────────────────────────
+  // ── Image gallery ──────────────────────────────────────────────────────
 
   Widget _buildImageGallery(List images, Map<String, dynamic> p) {
     return Stack(
       fit: StackFit.expand,
       children: [
+        // Images
         PageView.builder(
           controller: _imgCtrl,
           itemCount: images.isEmpty ? 1 : images.length,
@@ -653,98 +405,69 @@ Future<void> _load() async {
 
         // Top gradient
         Container(
+          height: 100,
           decoration: const BoxDecoration(
             gradient: LinearGradient(
               begin: Alignment.topCenter,
-              end: Alignment.center,
+              end: Alignment.bottomCenter,
               colors: [Colors.black54, Colors.transparent],
             ),
           ),
         ),
+
         // Bottom gradient
         Positioned(
-          bottom: 0,
-          left: 0,
-          right: 0,
+          bottom: 0, left: 0, right: 0,
           child: Container(
             height: 80,
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
-                colors: [Colors.black45, Colors.transparent],
+                colors: [Colors.black54, Colors.transparent],
               ),
             ),
           ),
         ),
 
-        // Bottom info row
+        // Counter badge bottom right
         Positioned(
-          bottom: 14,
-          left: 14,
-          right: 14,
-          child: Row(
-            children: [
-              _imgBadge(_ago(p['createdAt']), Icons.access_time_rounded),
-              const Spacer(),
-              if (images.length > 1) ...[
-                Row(
-                  children: List.generate(
-                    images.length.clamp(0, 6),
-                    (i) => AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: _activeImg == i ? 18 : 6,
-                      height: 6,
-                      margin: const EdgeInsets.only(right: 4),
-                      decoration: BoxDecoration(
-                        color: _activeImg == i ? Colors.white : Colors.white38,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _imgBadge(
-                  "${_activeImg + 1}/${images.length}",
-                  Icons.photo_library_rounded,
-                ),
-              ],
-            ],
+          bottom: 14, right: 14,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Colors.black.withOpacity(0.55),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              "${_activeImg + 1} / ${images.isEmpty ? 1 : images.length}",
+              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600),
+            ),
           ),
         ),
 
-        // Tap-zone navigation
+        // Tap navigation zones
         if (images.length > 1) ...[
           Positioned(
-            left: 0,
-            top: 60,
-            bottom: 60,
-            width: 55,
+            left: 0, top: 60, bottom: 60, width: 55,
             child: GestureDetector(
               onTap: () {
                 final prev = (_activeImg - 1 + images.length) % images.length;
-                _imgCtrl.animateToPage(
-                  prev,
-                  duration: const Duration(milliseconds: 280),
-                  curve: Curves.easeInOut,
-                );
+                _imgCtrl.animateToPage(prev,
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeInOut);
               },
               child: Container(color: Colors.transparent),
             ),
           ),
           Positioned(
-            right: 0,
-            top: 60,
-            bottom: 60,
-            width: 55,
+            right: 0, top: 60, bottom: 60, width: 55,
             child: GestureDetector(
               onTap: () {
                 final next = (_activeImg + 1) % images.length;
-                _imgCtrl.animateToPage(
-                  next,
-                  duration: const Duration(milliseconds: 280),
-                  curve: Curves.easeInOut,
-                );
+                _imgCtrl.animateToPage(next,
+                    duration: const Duration(milliseconds: 280),
+                    curve: Curves.easeInOut);
               },
               child: Container(color: Colors.transparent),
             ),
@@ -754,54 +477,25 @@ Future<void> _load() async {
     );
   }
 
-  // ── Title card ─────────────────────────────────────────────────────────────
+  // ── Title card ─────────────────────────────────────────────────────────
 
   Widget _buildTitleCard(
     Map<String, dynamic> p,
     String address,
     List<Map<String, dynamic>> rooms,
   ) {
-    final name =
-        p['propertyName'] ??
-        p['propertyType2'] ??
-        p['propertyType'] ??
-        "Property";
-    final gender = (p['gender'] ?? '').toString();
-    final foodType = _text(p['foodType']);
-    final isVerified = p['isDraft'] == false;
+    final name = (p['propertyName'] ?? p['propertyType2'] ?? p['propertyType'] ?? "Property").toString();
+    final type2 = (p['propertyType2'] ?? p['propertyType'] ?? '').toString();
+    final postedAgo = _ago(p['createdAt']);
 
     return _card(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Badge row
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              if (isVerified) _badge("✓ Verified", _C.primaryLight, _C.primary),
-              if (gender.isNotEmpty)
-                _badge(
-                  gender.toLowerCase() == 'boys'
-                      ? '♂ Boys Only'
-                      : gender.toLowerCase() == 'girls'
-                      ? '♀ Girls Only'
-                      : '⚥ Co-ed',
-                  gender.toLowerCase() == 'girls'
-                      ? const Color(0xFFFCE7F3)
-                      : const Color(0xFFEFF6FF),
-                  gender.toLowerCase() == 'girls'
-                      ? const Color(0xFFEC4899)
-                      : _C.blue,
-                ),
-              if (foodType.isNotEmpty)
-                _badge("🍽 Meals Incl.", const Color(0xFFFFF7ED), _C.orange),
-            ],
-          ),
-          const SizedBox(height: 10),
-
+          // Property name
           Text(
-            name.toString(),
+            name,
             style: const TextStyle(
               fontSize: 20,
               fontWeight: FontWeight.w800,
@@ -809,162 +503,113 @@ Future<void> _load() async {
               letterSpacing: -0.3,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
 
+          // Address row
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.location_on_rounded,
-                size: 14,
-                color: _C.primary,
-              ),
-              const SizedBox(width: 4),
+              const Icon(Icons.location_on_rounded, size: 13, color: _C.text3),
+              const SizedBox(width: 3),
               Expanded(
                 child: Text(
                   address.isNotEmpty ? address : (p['city']?.toString() ?? ""),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: _C.text2,
-                    height: 1.4,
-                  ),
+                  style: const TextStyle(fontSize: 12, color: _C.text2),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
-              if (p['latitude'] != null && p['longitude'] != null)
-                GestureDetector(
-                  onTap: () => _launch(
-                    "https://maps.google.com/?q=${p['latitude']},${p['longitude']}",
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _C.primaryLight,
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.map_rounded, size: 11, color: _C.primary),
-                        SizedBox(width: 3),
-                        Text(
-                          "Map",
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: _C.primary,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+
+          // Type + posted
+          Row(
+            children: [
+              const Icon(Icons.person_outline_rounded, size: 13, color: _C.text3),
+              const SizedBox(width: 3),
+              Text(
+                type2.isNotEmpty ? type2 : "Property",
+                style: const TextStyle(fontSize: 12, color: _C.text2, fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(width: 10),
+              const Icon(Icons.access_time_rounded, size: 12, color: _C.text3),
+              const SizedBox(width: 3),
+              Text(
+                "Posted $postedAgo",
+                style: const TextStyle(fontSize: 12, color: _C.text3),
+              ),
             ],
           ),
 
-          const SizedBox(height: 14),
-          const Divider(color: _C.border, height: 1),
-          const SizedBox(height: 14),
-
-          if (_isPG && rooms.isNotEmpty)
-            _buildRoomPricePills(rooms)
-          else
+          if (_isPG && rooms.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            _buildRoomPricePills(rooms),
+          ] else ...[
+            const SizedBox(height: 14),
             _buildSinglePrice(p),
+          ],
         ],
       ),
     );
   }
 
   Widget _buildRoomPricePills(List<Map<String, dynamic>> rooms) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          "ROOM PRICING",
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: _C.text3,
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 8),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: rooms.map((room) {
-              return Container(
-                margin: const EdgeInsets.only(right: 10),
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-                decoration: BoxDecoration(
-                  color: _C.primaryLight,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: _C.primary.withOpacity(0.2)),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: rooms.map((room) {
+          final isFirst = rooms.indexOf(room) == 0;
+          return Container(
+            margin: const EdgeInsets.only(right: 10),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+            decoration: BoxDecoration(
+              color: isFirst ? _C.tagBg : _C.primaryLight,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isFirst
+                    ? _C.tagFg.withOpacity(0.35)
+                    : _C.primary.withOpacity(0.18),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  room['name'].toString(),
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    color: isFirst ? _C.tagFg : _C.text2,
+                  ),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 3),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.bed_rounded,
-                          size: 13,
-                          color: _C.primary,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          room['name'].toString(),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _C.text2,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
                     Text(
-                      room['rent'] != null ? "${_fmt(room['rent'])}/mo" : "—",
-                      style: const TextStyle(
-                        fontSize: 16,
+                      room['rent'] != null ? _fmt(room['rent']) : "—",
+                      style: TextStyle(
+                        fontSize: 18,
                         fontWeight: FontWeight.w800,
-                        color: _C.primary,
+                        color: isFirst ? _C.tagFg : _C.primary,
                       ),
                     ),
-                    if (room['deposit'] != null)
-                      Text(
-                        "Dep: ${_fmt(room['deposit'])}",
-                        style: const TextStyle(fontSize: 10, color: _C.text3),
+                    Text(
+                      "/mo",
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isFirst ? _C.tagFg.withOpacity(0.7) : _C.text3,
+                        fontWeight: FontWeight.w500,
                       ),
-                    if (room['availability'] != null)
-                      Container(
-                        margin: const EdgeInsets.only(top: 4),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.green.shade50,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          "${room['availability']} slots",
-                          style: TextStyle(
-                            fontSize: 9,
-                            color: Colors.green.shade700,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
+                    ),
                   ],
                 ),
-              );
-            }).toList(),
-          ),
-        ),
-      ],
+              ],
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
@@ -984,10 +629,7 @@ Future<void> _load() async {
               ),
             ),
             if (p['rent'] != null)
-              const Text(
-                "/month",
-                style: TextStyle(fontSize: 12, color: _C.text3),
-              ),
+              const Text("/month", style: TextStyle(fontSize: 12, color: _C.text3)),
           ],
         ),
         const Spacer(),
@@ -995,17 +637,10 @@ Future<void> _load() async {
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
-                "Deposit",
-                style: TextStyle(fontSize: 10, color: _C.text3),
-              ),
+              const Text("Deposit", style: TextStyle(fontSize: 10, color: _C.text3)),
               Text(
                 _fmt(p['deposit']),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: _C.text2,
-                ),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: _C.text2),
               ),
             ],
           ),
@@ -1013,54 +648,35 @@ Future<void> _load() async {
     );
   }
 
-  // ── Description card ────────────────────────────────────────────────────────
+  // ── About card ─────────────────────────────────────────────────────────
 
-  Widget _buildDescCard(Map<String, dynamic> p) {
-    final desc = (p['propertyDescription'] ?? p['description'] ?? "")
-        .toString();
+  Widget _buildAboutCard(Map<String, dynamic> p) {
+    final desc = (p['propertyDescription'] ?? p['description'] ?? "").toString();
     final long = desc.length > 150;
     return _card(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle("Description", Icons.description_rounded),
+          _sectionHeader("About Property"),
           const SizedBox(height: 10),
           Text(
             desc.isEmpty ? "No description provided." : desc,
-            style: const TextStyle(
-              fontSize: 13.5,
-              color: _C.text2,
-              height: 1.65,
-            ),
-            maxLines: _descExpanded ? null : 3,
-            overflow: _descExpanded
-                ? TextOverflow.visible
-                : TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 13.5, color: _C.text2, height: 1.65),
+            maxLines: _descExpanded ? null : 4,
+            overflow: _descExpanded ? TextOverflow.visible : TextOverflow.ellipsis,
           ),
           if (long) ...[
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             GestureDetector(
               onTap: () => setState(() => _descExpanded = !_descExpanded),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _descExpanded ? "Show less" : "Read more",
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: _C.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 3),
-                  Icon(
-                    _descExpanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 16,
-                    color: _C.primary,
-                  ),
-                ],
+              child: Text(
+                _descExpanded ? "Show less ▲" : "Read more ›",
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: _C.primary,
+                ),
               ),
             ),
           ],
@@ -1069,49 +685,174 @@ Future<void> _load() async {
     );
   }
 
-  // ── Room type detail cards ─────────────────────────────────────────────────
+  // ── Overview card (table layout as requested) ─────────────────────────
 
-  Widget _buildRoomsCard(List<Map<String, dynamic>> rooms) {
+  Widget _buildOverviewCard(Map<String, dynamic> p) {
+    // Notice period badge
+    final noticePeriod = p['noticePeriod'];
+    final foodVal = p['foodIncluded'] == true
+        ? (_text(p['foodType']).isNotEmpty ? _text(p['foodType']) : "Included")
+        : "No Food";
+    final foodLabel = p['foodIncluded'] == true ? "Food Facility" : "Food Facility";
+
+    // Build overview rows — each row has 2 items
+    final overviewItems = <_OverviewItem>[];
+
+    void tryAdd(IconData icon, dynamic rawVal, String label) {
+      final val = rawVal?.toString() ?? '';
+      if (val.trim().isNotEmpty) overviewItems.add(_OverviewItem(icon, val, label));
+    }
+
+    tryAdd(Icons.person_outline_rounded,
+        p['gender'] != null ? _capitalize(p['gender'].toString()) : null, "PG for");
+    tryAdd(Icons.school_outlined,
+        p['preferredTenant'] != null ? _text(p['preferredTenant']) : null, "Preferred Tenant");
+    tryAdd(Icons.local_parking_rounded, p['parking'], "Parking");
+    // Food row
+    overviewItems.add(_OverviewItem(Icons.restaurant_rounded, foodVal, foodLabel));
+
+    if (p['availableFrom'] != null)
+      tryAdd(Icons.calendar_today_rounded, _fmtDate(p['availableFrom']), "Posted On");
+    if (p['gateClosingTime'] != null)
+      tryAdd(Icons.access_time_rounded, _text(p['gateClosingTime']), "Gate closing Time");
+    if (p['floor'] != null)
+      tryAdd(Icons.layers_rounded,
+          "${p['floor']}${p['totalFloor'] != null ? ' / ${p['totalFloor']}' : ''}", "Floor");
+    if (p['builtUpArea'] != null)
+      tryAdd(Icons.square_foot_rounded, "${p['builtUpArea']} sq.ft", "Built-up Area");
+    if (p['facing'] != null) tryAdd(Icons.explore_rounded, p['facing'], "Facing");
+    if (p['propertyAge'] != null) tryAdd(Icons.home_rounded, p['propertyAge'], "Property Age");
+    if (p['occupancy'] != null) tryAdd(Icons.vpn_key_rounded, p['occupancy'], "Occupancy");
+
+    if (overviewItems.isEmpty) return const SizedBox.shrink();
+
+    // Pair items into rows of 2
+    final rows = <List<_OverviewItem>>[];
+    for (int i = 0; i < overviewItems.length; i += 2) {
+      rows.add([
+        overviewItems[i],
+        if (i + 1 < overviewItems.length) overviewItems[i + 1],
+      ]);
+    }
+
     return _card(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle("Room Details", Icons.bed_rounded),
-          const SizedBox(height: 12),
-          ...rooms.map((room) => _roomDetailTile(room)),
+          Row(
+            children: [
+              _sectionHeader("Overview"),
+              const Spacer(),
+              if (noticePeriod != null)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: _C.primaryDark,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    "Notice Period: $noticePeriod Days",
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Table layout
+          Table(
+            border: TableBorder(
+              horizontalInside: BorderSide(color: _C.border, width: 1),
+              verticalInside: BorderSide(color: _C.border, width: 1),
+            ),
+            columnWidths: const {
+              0: FlexColumnWidth(1),
+              1: FlexColumnWidth(1),
+            },
+            children: rows.map((row) {
+              return TableRow(
+                children: [
+                  _overviewCell(row[0]),
+                  row.length > 1 ? _overviewCell(row[1]) : const SizedBox(),
+                ],
+              );
+            }).toList(),
+          ),
         ],
       ),
     );
   }
 
-  Widget _roomDetailTile(Map<String, dynamic> room) {
+  Widget _overviewCell(_OverviewItem item) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Icon(item.icon, size: 18, color: _C.text3),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.value,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: _C.text1,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  item.label,
+                  style: const TextStyle(fontSize: 11, color: _C.text3),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Rooms card ─────────────────────────────────────────────────────────
+
+  Widget _buildRoomsCard(List<Map<String, dynamic>> rooms) {
+    return _card(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: rooms.map((room) => _buildRoomTile(room)).toList(),
+      ),
+    );
+  }
+
+  Widget _buildRoomTile(Map<String, dynamic> room) {
     final amenities = _list(room['amenities']);
+    final icons = _roomAmenIcons(amenities);
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: _C.bg,
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: _C.border),
       ),
       child: Column(
         children: [
+          // Top row: name + price + book button
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: _C.primaryLight,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.bed_rounded,
-                    color: _C.primary,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -1120,388 +861,381 @@ Future<void> _load() async {
                         room['name'].toString(),
                         style: const TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w800,
                           color: _C.text1,
                         ),
                       ),
-                      if (room['availability'] != null)
+                      const SizedBox(height: 2),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text(
+                            room['rent'] != null ? _fmt(room['rent']) : "—",
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color: _C.text1,
+                            ),
+                          ),
+                          const Text(
+                            " /month",
+                            style: TextStyle(fontSize: 12, color: _C.text3),
+                          ),
+                        ],
+                      ),
+                      if (room['deposit'] != null)
                         Text(
-                          "${room['availability']} bed${((room['availability'] as num?)?.toInt() ?? 0) > 1 ? 's' : ''} available",
+                          "Deposit ${_fmt(room['deposit'])}",
                           style: const TextStyle(fontSize: 11, color: _C.text3),
                         ),
                     ],
                   ),
                 ),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      room['rent'] != null ? _fmt(room['rent']) : "—",
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: _C.primary,
+                const SizedBox(width: 12),
+                SizedBox(
+                  height: 38,
+                  child: ElevatedButton(
+                    onPressed: () {},
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _C.primaryDark,
+                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      elevation: 0,
+                    ),
+                    child: const Text(
+                      "Book",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const Text(
-                      "/month",
-                      style: TextStyle(fontSize: 10, color: _C.text3),
-                    ),
-                  ],
+                  ),
                 ),
               ],
             ),
           ),
-          if (room['deposit'] != null)
-            Container(
-              margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF7ED),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: const Color(0xFFFED7AA)),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.account_balance_wallet_rounded,
-                    size: 13,
-                    color: _C.orange,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    "Security deposit: ${_fmt(room['deposit'])}",
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _C.orange,
-                    ),
-                  ),
-                ],
-              ),
+
+          const Divider(color: _C.border, height: 1),
+
+          // Amenity icons row
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: icons.map((a) => _amenIconCol(a)).toList(),
             ),
-          if (amenities.isNotEmpty) ...[
-            const Divider(color: _C.border, height: 1),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: _roomAmenIcons(amenities)
-                    .map(
-                      (a) => Column(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: BoxDecoration(
-                              color: _C.bg,
-                              border: Border.all(color: _C.border),
-                              shape: BoxShape.circle,
-                            ),
-                            child: Icon(a.icon, size: 18, color: a.color),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            a.label,
-                            style: const TextStyle(
-                              fontSize: 9.5,
-                              color: _C.text3,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
-                    )
-                    .toList(),
-              ),
-            ),
-          ],
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _amenIconCol(_AmenItem a) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(a.icon, size: 22, color: _C.text2),
+        const SizedBox(height: 5),
+        Text(
+          a.label,
+          style: const TextStyle(fontSize: 10, color: _C.text3),
+          textAlign: TextAlign.center,
+        ),
+      ],
     );
   }
 
   List<_AmenItem> _roomAmenIcons(List amenities) {
     if (amenities.isEmpty) {
       return [
-        _AmenItem(Icons.door_sliding_rounded, "Cupboard", _C.text2),
-        _AmenItem(Icons.ac_unit_rounded, "AC", _C.blue),
-        _AmenItem(Icons.bathtub_rounded, "Bathroom", _C.text2),
-        _AmenItem(Icons.bed_rounded, "Bedding", _C.text2),
-        _AmenItem(Icons.wifi_rounded, "WiFi", _C.primary),
+        _AmenItem(Icons.checkroom_rounded,     "Cupboard", _C.text2),
+        _AmenItem(Icons.ac_unit_rounded,        "AC",       _C.text2),
+        _AmenItem(Icons.remove_red_eye_rounded, "Att. Bath",_C.text2),
+        _AmenItem(Icons.tv_rounded,             "TV",       _C.text2),
+        _AmenItem(Icons.wifi_rounded,           "Wifi",     _C.text2),
       ];
     }
     return amenities.take(5).map((a) {
       final name = a.toString().toLowerCase();
       IconData icon = Icons.check_circle_outline_rounded;
-      Color color = _C.text2;
-      if (name.contains('ac') || name.contains('air')) {
-        icon = Icons.ac_unit_rounded;
-        color = _C.blue;
-      }
-      if (name.contains('wifi')) {
-        icon = Icons.wifi_rounded;
-        color = _C.primary;
-      }
-      if (name.contains('tv')) icon = Icons.tv_rounded;
-      if (name.contains('bed')) icon = Icons.bed_rounded;
-      if (name.contains('bath')) icon = Icons.bathtub_rounded;
-      if (name.contains('wardrobe') || name.contains('cup')) {
-        icon = Icons.door_sliding_rounded;
-      }
+      if (name.contains('ac') || name.contains('air')) icon = Icons.ac_unit_rounded;
+      if (name.contains('wifi'))    icon = Icons.wifi_rounded;
+      if (name.contains('tv'))      icon = Icons.tv_rounded;
+      if (name.contains('bed'))     icon = Icons.bed_rounded;
+      if (name.contains('bath'))    icon = Icons.remove_red_eye_rounded;
+      if (name.contains('wardrobe') || name.contains('cup')) icon = Icons.checkroom_rounded;
       if (name.contains('fridge')) icon = Icons.kitchen_rounded;
-      return _AmenItem(icon, a.toString(), color);
+      return _AmenItem(icon, a.toString(), _C.text2);
     }).toList();
   }
 
-  // ── Overview card ──────────────────────────────────────────────────────────
+  // ── Amenities card ─────────────────────────────────────────────────────
 
-  Widget _buildOverviewCard(Map<String, dynamic> p) {
-    // Helper returns null if value is missing/empty so we can filter cleanly
-    _OverviewItem? tryAdd(IconData icon, String? val, String lbl) {
-      if (val == null || val.trim().isEmpty || val == "—") return null;
-      return _OverviewItem(icon, val, lbl);
-    }
-
-    final String? parkingVal = _text(p['parking']).isNotEmpty
-        ? _text(p['parking'])
-        : null;
-    final String? foodVal = p['foodIncluded'] == true
-        ? (_text(p['foodType']).isNotEmpty ? _text(p['foodType']) : "Included")
-        : null;
-
-    final items = <_OverviewItem>[
-      if (p['noticePeriod'] != null)
-        ...[
-          tryAdd(
-            Icons.calendar_today_rounded,
-            "${p['noticePeriod']} Days",
-            "Notice Period",
-          ),
-        ].whereType<_OverviewItem>(),
-      if (p['availableFrom'] != null)
-        ...[
-          tryAdd(
-            Icons.event_rounded,
-            _fmtDate(p['availableFrom']),
-            "Available From",
-          ),
-        ].whereType<_OverviewItem>(),
-      if (p['floor'] != null)
-        ...[
-          tryAdd(
-            Icons.layers_rounded,
-            "${p['floor']}${p['totalFloor'] != null ? ' / ${p['totalFloor']}' : ''}",
-            "Floor",
-          ),
-        ].whereType<_OverviewItem>(),
-      ...[
-        tryAdd(Icons.local_parking_rounded, parkingVal, "Parking"),
-      ].whereType<_OverviewItem>(),
-      if (p['gender'] != null)
-        ...[
-          tryAdd(
-            Icons.person_outline_rounded,
-            p['gender'].toString(),
-            "Gender",
-          ),
-        ].whereType<_OverviewItem>(),
-      if (p['occupancy'] != null)
-        ...[
-          tryAdd(Icons.vpn_key_rounded, p['occupancy'].toString(), "Occupancy"),
-        ].whereType<_OverviewItem>(),
-      if (p['builtUpArea'] != null)
-        ...[
-          tryAdd(
-            Icons.square_foot_rounded,
-            "${p['builtUpArea']} sq.ft",
-            "Built-up",
-          ),
-        ].whereType<_OverviewItem>(),
-      if (p['facing'] != null)
-        ...[
-          tryAdd(Icons.explore_rounded, p['facing'].toString(), "Facing"),
-        ].whereType<_OverviewItem>(),
-      if (p['propertyAge'] != null)
-        ...[
-          tryAdd(
-            Icons.home_rounded,
-            p['propertyAge'].toString(),
-            "Property Age",
-          ),
-        ].whereType<_OverviewItem>(),
-      ...[
-        tryAdd(Icons.restaurant_rounded, foodVal, "Food"),
-      ].whereType<_OverviewItem>(),
-      if (p['gateClosingTime'] != null)
-        ...[
-          tryAdd(
-            Icons.access_time_rounded,
-            _text(p['gateClosingTime']),
-            "Gate Closing",
-          ),
-        ].whereType<_OverviewItem>(),
-    ];
-
+  Widget _buildAmenitiesCard(Map<String, dynamic> p) {
+    final items = _extractAmenities(p);
     if (items.isEmpty) return const SizedBox.shrink();
 
     return _card(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _sectionTitle("Overview", Icons.grid_view_rounded),
-          const SizedBox(height: 12),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 3.0,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-            ),
-            itemCount: items.length,
-            itemBuilder: (_, i) {
-              final item = items[i];
+          _sectionHeader("Amenities"),
+          const SizedBox(height: 14),
+
+          // Chip-style amenity tags in Wrap
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: items.map((a) {
               return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                 decoration: BoxDecoration(
-                  color: _C.bg,
-                  borderRadius: BorderRadius.circular(10),
+                  color: _C.primaryLight,
+                  borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: _C.border),
                 ),
                 child: Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(item.icon, size: 16, color: _C.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            item.value,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: _C.text1,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            item.label,
-                            style: const TextStyle(
-                              fontSize: 10,
-                              color: _C.text3,
-                            ),
-                          ),
-                        ],
+                    Icon(a.icon, size: 14, color: _C.text2),
+                    const SizedBox(width: 6),
+                    Text(
+                      a.label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _C.text1,
                       ),
                     ),
                   ],
                 ),
               );
-            },
+            }).toList(),
           ),
         ],
       ),
     );
   }
 
-  // ── Amenities card ─────────────────────────────────────────────────────────
+  List<_AmenItem> _extractAmenities(Map<String, dynamic> p) {
+    final items = <_AmenItem>[];
+    void add(bool condition, IconData icon, String label) {
+      if (condition) items.add(_AmenItem(icon, label, _C.text2));
+    }
 
-  Widget _buildAmenitiesCard(List<_AmenItem> items) {
-    final show = _amenExpanded ? items : items.take(8).toList();
+    final pgAmenText = _text(p['pgAmenities']).toLowerCase();
+    add(p['wifi'] == true || pgAmenText.contains('wifi'),    Icons.wifi_rounded,            "WiFi");
+    add(p['powerBackup'] == true || pgAmenText.contains('power'), Icons.bolt_rounded,       "Power Backup");
+    add(pgAmenText.contains('ac') || pgAmenText.contains('air'), Icons.ac_unit_rounded,     "AC");
+    add(pgAmenText.contains('gym'),                           Icons.fitness_center_rounded,  "Gym");
+    add(pgAmenText.contains('cctv'),                          Icons.videocam_rounded,        "CCTV");
+    add(p['mess'] == true,                                    Icons.restaurant_rounded,      "Mess");
+    add(p['laundry'] != null,                                 Icons.local_laundry_service_rounded, "Laundry");
+    add(p['parking'] != null,                                 Icons.local_parking_rounded,   "Parking");
+    add(p['lift'] != null,                                    Icons.elevator_rounded,        "Lift");
+
+    final existingLabels = items.map((i) => i.label.toLowerCase()).toSet();
+    for (final a in _list(p['pgAmenities'])) {
+      final name = a.toString().toLowerCase();
+      if (existingLabels.contains(name)) continue;
+      existingLabels.add(name);
+      IconData icon = Icons.check_circle_outline_rounded;
+      if (name.contains('gym'))   icon = Icons.fitness_center_rounded;
+      if (name.contains('pool'))  icon = Icons.pool_rounded;
+      if (name.contains('park'))  icon = Icons.park_rounded;
+      if (name.contains('cctv'))  icon = Icons.videocam_rounded;
+      if (name.contains('ac'))    icon = Icons.ac_unit_rounded;
+      items.add(_AmenItem(icon, a.toString(), _C.text2));
+    }
+    return items;
+  }
+
+  // ── Contact card ────────────────────────────────────────────────────────
+
+  Widget _buildContactCard(Map<String, dynamic> p) {
+    final name = (p['contactName'] ?? p['ownerName'] ?? "Owner").toString();
+    final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : "?";
+    final rawOwner = p['userId'] ?? p['ownerId'];
+    final ownerId = rawOwner is Map
+        ? (rawOwner['id'] as num?)?.toInt()
+        : int.tryParse(rawOwner?.toString() ?? '');
+
     return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(
         children: [
-          _sectionTitle("Amenities", Icons.star_rounded),
-          const SizedBox(height: 12),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 4,
-              childAspectRatio: 0.85,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
+          // Avatar
+          Container(
+            width: 46,
+            height: 46,
+            decoration: BoxDecoration(
+              color: _C.green,
+              borderRadius: BorderRadius.circular(23),
             ),
-            itemCount: show.length,
-            itemBuilder: (_, i) {
-              final a = show[i];
-              return Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: a.color.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: a.color.withOpacity(0.2)),
-                    ),
-                    child: Icon(a.icon, size: 22, color: a.color),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    a.label,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 10,
-                      color: _C.text2,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-          if (items.length > 8) ...[
-            const SizedBox(height: 10),
-            GestureDetector(
-              onTap: () => setState(() => _amenExpanded = !_amenExpanded),
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _C.primaryLight,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    _amenExpanded
-                        ? "Show less"
-                        : "+ ${items.length - 8} more amenities",
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _C.primary,
-                    ),
-                  ),
+            child: Center(
+              child: Text(
+                initial,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 18,
                 ),
               ),
             ),
-          ],
+          ),
+          const SizedBox(width: 12),
+
+          Expanded(
+            child: Text(
+              name,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: _C.text1,
+              ),
+            ),
+          ),
+
+          // Chat Now button
+          GestureDetector(
+            onTap: () {
+              final propertyId = int.tryParse(p['id']?.toString() ?? '');
+              if (propertyId == null || ownerId == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text("Chat unavailable for this property")),
+                );
+                return;
+              }
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ChatScreen(
+                    propertyId: propertyId,
+                    ownerName: name,
+                    ownerId: ownerId,
+                  ),
+                ),
+              );
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
+              decoration: BoxDecoration(
+                color: _C.primaryDark,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                "Chat now",
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  // ── Rules card ─────────────────────────────────────────────────────────────
+  // ── Nearby card ─────────────────────────────────────────────────────────
+
+  Widget _buildNearbyCard(Map<String, dynamic> p) {
+    // Placeholder nearby items — in production these would come from API/maps
+    final nearbyItems = [
+      _NearbyItem(Icons.restaurant_rounded, Colors.orange, "Gowtam Restaurant", "Restaurant", "1.1 km away"),
+      _NearbyItem(Icons.directions_bus_rounded, Colors.green, "Zoo Stand", "Bus Stop", "1.1 km away"),
+    ];
+
+    return _card(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _sectionHeader("Nearby"),
+          const SizedBox(height: 12),
+          Row(
+            children: nearbyItems.map((item) {
+              return Expanded(
+                child: Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: _C.primaryLight,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: _C.border),
+                  ),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          color: item.color.withOpacity(0.15),
+                          child: Icon(item.icon, color: item.color, size: 22),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.name,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _C.text1,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            Text(
+                              item.type,
+                              style: const TextStyle(fontSize: 10, color: _C.text3),
+                            ),
+                            Row(
+                              children: [
+                                const Icon(Icons.location_on_rounded, size: 10, color: _C.green),
+                                const SizedBox(width: 2),
+                                Text(
+                                  item.distance,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    color: _C.green,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ── Rules card ─────────────────────────────────────────────────────────
 
   Widget _buildRulesCard(Map<String, dynamic> p) {
     final rules = p['rulesAndRegulation']?.toString() ?? "";
     final restrictions = _list(p['restrictions']);
+
     return _card(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1510,13 +1244,23 @@ Future<void> _load() async {
             borderRadius: BorderRadius.circular(8),
             child: Row(
               children: [
-                _sectionTitle("Rules & Regulations", Icons.gavel_rounded),
+                const Icon(Icons.shield_outlined, size: 18, color: _C.text2),
+                const SizedBox(width: 8),
+                const Text(
+                  "Rules & Regulations",
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: _C.text1,
+                  ),
+                ),
                 const Spacer(),
                 Icon(
                   _rulesExpanded
                       ? Icons.keyboard_arrow_up_rounded
                       : Icons.keyboard_arrow_down_rounded,
                   color: _C.text3,
+                  size: 22,
                 ),
               ],
             ),
@@ -1531,18 +1275,14 @@ Future<void> _load() async {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Padding(
-                        padding: EdgeInsets.only(top: 6),
-                        child: Icon(Icons.circle, size: 6, color: _C.primary),
+                        padding: EdgeInsets.only(top: 5),
+                        child: Icon(Icons.circle, size: 5, color: _C.text2),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
                           r.toString(),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: _C.text2,
-                            height: 1.5,
-                          ),
+                          style: const TextStyle(fontSize: 13, color: _C.text2, height: 1.5),
                         ),
                       ),
                     ],
@@ -1550,212 +1290,23 @@ Future<void> _load() async {
                 ),
               ),
             if (rules.isNotEmpty)
-              Text(
-                rules,
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: _C.text2,
-                  height: 1.6,
-                ),
-              ),
+              Text(rules, style: const TextStyle(fontSize: 13, color: _C.text2, height: 1.6)),
           ],
         ],
       ),
     );
   }
 
-  // ── Preferred guests card ──────────────────────────────────────────────────
-
-  Widget _buildPreferredCard(Map<String, dynamic> p) {
-    final guests = _list(p['preferredGuests'] ?? p['preferredTenant']);
-    if (guests.isEmpty) return const SizedBox.shrink();
-    return _card(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _sectionTitle("Preferred Tenants", Icons.people_alt_rounded),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: guests
-                .map(
-                  (g) => Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _C.primaryLight,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: _C.primary.withOpacity(0.2)),
-                    ),
-                    child: Text(
-                      g.toString(),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _C.primary,
-                      ),
-                    ),
-                  ),
-                )
-                .toList(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  // ── Contact card ───────────────────────────────────────────────────────────
-
-  Widget _buildContactCard(Map<String, dynamic> p) {
-    final name = (p['contactName'] ?? p['ownerName'] ?? "Owner").toString();
-    final initial = name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : "?";
-
-    final rawOwner = p['userId'] ?? p['ownerId'];
-    final ownerId = rawOwner is Map
-        ? (rawOwner['id'] as num?)?.toInt()
-        : int.tryParse(rawOwner?.toString() ?? '');
-
-    debugPrint(
-      'ownerId raw value: ${p['userId']} | ${p['ownerId']} | parsed: $ownerId',
-    );
-
-    return _card(
-      child: Row(
-        children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [_C.primary, _C.accent],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-              borderRadius: BorderRadius.circular(14),
-            ),
-            child: Center(
-              child: Text(
-                initial,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 20,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: _C.text1,
-                  ),
-                ),
-                Row(
-                  children: [
-                    const Text(
-                      "Verified Owner",
-                      style: TextStyle(fontSize: 11, color: _C.text3),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.verified_rounded,
-                      color: _C.blue,
-                      size: 13,
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: () {
-              final propertyId = int.tryParse(p['id']?.toString() ?? '');
-
-              if (propertyId == null || ownerId == null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text("Chat unavailable for this property"),
-                  ),
-                );
-                return;
-              }
-
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ChatScreen(
-                    propertyId: propertyId,
-                    ownerName: name,
-                    ownerId: ownerId,
-                  ),
-                ),
-              );
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [_C.primary, _C.accent],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(10),
-                boxShadow: [
-                  BoxShadow(
-                    color: _C.primary.withOpacity(0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
-              ),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.chat_bubble_rounded,
-                    size: 14,
-                    color: Colors.white,
-                  ),
-                  SizedBox(width: 5),
-                  Text(
-                    "Chat",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-
-
-  // ── Bottom action bar ──────────────────────────────────────────────────────
+  // ── Bottom action bar ──────────────────────────────────────────────────
 
   Widget _buildBottomBar(Map<String, dynamic> p) {
     return Container(
       decoration: BoxDecoration(
-        color: _C.card,
+        color: Colors.white,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.10),
-            blurRadius: 16,
+            color: Colors.black.withOpacity(0.08),
+            blurRadius: 14,
             offset: const Offset(0, -4),
           ),
         ],
@@ -1763,41 +1314,27 @@ Future<void> _load() async {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              // WhatsApp quick button
-              if (p['mobileNo'] != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 10),
-                  child: GestureDetector(
-                    onTap: () => _launch("https://wa.me/${p['mobileNo']}"),
-                    child: Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF2f4253),
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: const Color(0xFF2f4253).withOpacity(0.3),
-                            blurRadius: 8,
-                            offset: const Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.chat_rounded,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ),
-                  ),
+              // Chat icon button
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: _C.primaryLight,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _C.border),
                 ),
+                child: const Icon(Icons.chat_bubble_outline_rounded, color: _C.primary, size: 20),
+              ),
+              const SizedBox(width: 10),
+
+              // Contact button
               Expanded(
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    padding: const EdgeInsets.symmetric(vertical: 13),
                     side: const BorderSide(color: _C.primary, width: 1.5),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
@@ -1806,11 +1343,7 @@ Future<void> _load() async {
                   onPressed: p['mobileNo'] != null
                       ? () => _launch("tel:${p['mobileNo']}")
                       : null,
-                  icon: const Icon(
-                    Icons.phone_rounded,
-                    color: _C.primary,
-                    size: 18,
-                  ),
+                  icon: const Icon(Icons.phone_rounded, color: _C.primary, size: 18),
                   label: const Text(
                     "Contact",
                     style: TextStyle(
@@ -1822,49 +1355,44 @@ Future<void> _load() async {
                 ),
               ),
               const SizedBox(width: 10),
+
+              // Schedule Visit button
               Expanded(
+                flex: 2,
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _C.primary,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    backgroundColor: _C.primaryDark,
+                    padding: const EdgeInsets.symmetric(vertical: 13),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                     elevation: 0,
                   ),
-                 onPressed: () {
-  final propertyId = int.tryParse(p['id'].toString());
-
-  if (propertyId == null) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Invalid property ID")),
-    );
-    return;
-  }
-
-  // ✅ Pass correct property type from property details
-  final propertyType =
-      (p['propertyType']?.toString().trim().isNotEmpty ?? false)
-          ? p['propertyType'].toString()
-          : (p['propertyType2']?.toString().trim().isNotEmpty ?? false)
-              ? p['propertyType2'].toString()
-              : 'PG';
-
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (_) => VisitSchedulerScreen(
-        propertyId: propertyId,
-        propertyType: propertyType,
-      ),
-    ),
-  );
-},
-                  icon: const Icon(
-                    Icons.calendar_month_rounded,
-                    size: 18,
-                    color: Colors.white,
-                  ),
+                  onPressed: () {
+                    final propertyId = int.tryParse(p['id'].toString());
+                    if (propertyId == null) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text("Invalid property ID")),
+                      );
+                      return;
+                    }
+                    final propertyType =
+                        (p['propertyType']?.toString().trim().isNotEmpty ?? false)
+                            ? p['propertyType'].toString()
+                            : (p['propertyType2']?.toString().trim().isNotEmpty ?? false)
+                                ? p['propertyType2'].toString()
+                                : 'PG';
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => VisitSchedulerScreen(
+                          propertyId: propertyId,
+                          propertyType: propertyType,
+                        ),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.calendar_month_rounded, size: 18, color: Colors.white),
                   label: const Text(
                     "Schedule Visit",
                     style: TextStyle(
@@ -1882,62 +1410,31 @@ Future<void> _load() async {
     );
   }
 
-  // ══════════════════════════════ SMALL WIDGETS ════════════════════════════
+  // ══════════════════════════════ SMALL HELPERS ════════════════════════════
 
-  Widget _card({required Widget child}) {
+  Widget _card({required Widget child, EdgeInsets? padding}) {
     return Container(
       color: _C.card,
-      padding: const EdgeInsets.all(16),
+      padding: padding ?? const EdgeInsets.all(16),
       child: child,
     );
   }
 
-  Widget _gap() => Container(height: 8, color: _C.bg);
+  Widget _sectionDivider() => Container(height: 8, color: _C.bg);
 
-  Widget _sectionTitle(String title, IconData icon) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: _C.primaryLight,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, size: 14, color: _C.primary),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w800,
-            color: _C.text1,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _badge(String label, Color bg, Color fg) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+  Widget _sectionHeader(String title) {
+    return Text(
+      title,
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w800,
+        color: _C.text1,
+        letterSpacing: -0.2,
       ),
     );
   }
 
-  Widget _circleBtn(
-    IconData icon,
-    VoidCallback onTap, {
-    Color color = Colors.white,
-  }) {
+  Widget _circleBtn(IconData icon, VoidCallback onTap, {Color color = Colors.white}) {
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -1952,37 +1449,12 @@ Future<void> _load() async {
     );
   }
 
-  Widget _imgBadge(String label, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.black54,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: Colors.white, size: 11),
-          const SizedBox(width: 4),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 10,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _noImg(double h) {
     return Container(
       height: h,
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          colors: [_C.primaryDark, _C.primary],
+          colors: [_C.primaryDark, _C.accent],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -1993,26 +1465,35 @@ Future<void> _load() async {
     );
   }
 
+  String _capitalize(String s) {
+    if (s.isEmpty) return s;
+    return s[0].toUpperCase() + s.substring(1).toLowerCase();
+  }
+
+  // ── Skeleton ────────────────────────────────────────────────────────────
+
   Widget _buildSkeleton() {
     return Scaffold(
       backgroundColor: _C.bg,
       body: SingleChildScrollView(
         child: Column(
           children: [
-            _shimmer(double.infinity, 300),
+            _shimmer(double.infinity, 280),
             const SizedBox(height: 8),
             Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _shimmer(220, 20),
+                  _shimmer(200, 22),
                   const SizedBox(height: 10),
-                  _shimmer(160, 14),
+                  _shimmer(150, 14),
                   const SizedBox(height: 20),
-                  _shimmer(double.infinity, 60),
+                  _shimmer(double.infinity, 56),
                   const SizedBox(height: 16),
                   _shimmer(double.infinity, 100),
+                  const SizedBox(height: 16),
+                  _shimmer(double.infinity, 160),
                 ],
               ),
             ),
@@ -2028,19 +1509,21 @@ Future<void> _load() async {
       height: h,
       decoration: BoxDecoration(
         color: const Color(0xFFE8ECF0),
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(10),
       ),
     );
   }
+
+  // ── Error screen ─────────────────────────────────────────────────────────
 
   Widget _buildError() {
     return Scaffold(
       backgroundColor: _C.bg,
       appBar: AppBar(
-        backgroundColor: _C.primary,
+        backgroundColor: _C.primaryDark,
         automaticallyImplyLeading: false,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white, size: 24),
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
           onPressed: () => Navigator.pop(context),
         ),
       ),
@@ -2051,26 +1534,17 @@ Future<void> _load() async {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 80,
-                height: 80,
+                width: 80, height: 80,
                 decoration: const BoxDecoration(
                   color: _C.primaryLight,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
-                  Icons.error_outline_rounded,
-                  color: _C.primary,
-                  size: 40,
-                ),
+                child: const Icon(Icons.error_outline_rounded, color: _C.primary, size: 40),
               ),
               const SizedBox(height: 16),
               const Text(
                 "Something went wrong",
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: _C.text1,
-                ),
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: _C.text1),
               ),
               const SizedBox(height: 8),
               Text(
@@ -2086,28 +1560,18 @@ Future<void> _load() async {
                     onPressed: () => Navigator.pop(context),
                     style: OutlinedButton.styleFrom(
                       side: const BorderSide(color: _C.primary),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    child: const Text(
-                      "Go Back",
-                      style: TextStyle(color: _C.primary),
-                    ),
+                    child: const Text("Go Back", style: TextStyle(color: _C.primary)),
                   ),
                   const SizedBox(width: 12),
                   ElevatedButton(
                     onPressed: _load,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: _C.primary,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
+                      backgroundColor: _C.primaryDark,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
-                    child: const Text(
-                      "Retry",
-                      style: TextStyle(color: Colors.white),
-                    ),
+                    child: const Text("Retry", style: TextStyle(color: Colors.white)),
                   ),
                 ],
               ),
@@ -2138,7 +1602,8 @@ class _OverviewItem {
 class _NearbyItem {
   final IconData icon;
   final Color color;
-  final String label;
-  final String sub;
-  const _NearbyItem(this.icon, this.color, this.label, this.sub);
+  final String name;
+  final String type;
+  final String distance;
+  const _NearbyItem(this.icon, this.color, this.name, this.type, this.distance);
 }

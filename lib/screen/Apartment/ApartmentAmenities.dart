@@ -52,10 +52,10 @@ class _ApartmentAmenitiesScreenState extends State<ApartmentAmenitiesScreen> {
   int balcony  = 0;
 
   String waterSupply       = "";
-  bool   petAllowed        = false;
-  bool   gymAllowed        = false;
-  bool   nonVegAllowed     = false;
-  bool   gateSecurity      = false;
+ bool? petAllowed;
+bool? gymAllowed;
+bool? nonVegAllowed;
+bool? gateSecurity;
   String shownBy           = "";
   String propertyCondition = "";
   String secondaryNumber   = "";
@@ -123,7 +123,37 @@ class _ApartmentAmenitiesScreenState extends State<ApartmentAmenitiesScreen> {
     );
   }
 
-  Future<void> handleSubmit() async {
+Future<void> handleSubmit() async {
+
+ if (bathroom <= 0) {
+  showSnack("Please select Bathroom count");
+  return;
+}
+
+if (shownBy.trim().isEmpty) {
+  showSnack("Please select Who Will Show This Property");
+  return;
+}
+
+if (nonVegAllowed == null) {
+  showSnack("Please select Non-Veg Allowed");
+  return;
+}
+
+if (gateSecurity == null) {
+  showSnack("Please select Gated Security");
+  return;
+}
+
+if (gymAllowed == null) {
+  showSnack("Please select Gym");
+  return;
+}
+
+if (petAllowed == null) {
+  showSnack("Please select Pet Allowed");
+  return;
+}
     try {
       setState(() => loading = true);
 
@@ -936,37 +966,37 @@ Container(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _toggleRow(
-                          "Non-veg allowed",
-                          required: true,
-                          value: nonVegAllowed,
-                          onChanged: (v) =>
-                              setState(() => nonVegAllowed = v),
-                        ),
+                       _toggleRow(
+  "Non-veg allowed *",
+  required: true,
+  value: nonVegAllowed ?? false,
+  onChanged: (v) =>
+      setState(() => nonVegAllowed = v),
+),
+                        Divider(color: _kCardBorder, height: 1),
+                       _toggleRow(
+  "Gated Security *",
+  required: true,
+  value: gateSecurity ?? false,
+  onChanged: (v) =>
+      setState(() => gateSecurity = v),
+),
+                        Divider(color: _kCardBorder, height: 1),
+                       _toggleRow(
+  "Gym *",
+  required: true,
+  value: gymAllowed ?? false,
+  onChanged: (v) =>
+      setState(() => gymAllowed = v),
+),
                         Divider(color: _kCardBorder, height: 1),
                         _toggleRow(
-                          "Gated Security",
-                          required: true,
-                          value: gateSecurity,
-                          onChanged: (v) =>
-                              setState(() => gateSecurity = v),
-                        ),
-                        Divider(color: _kCardBorder, height: 1),
-                        _toggleRow(
-                          "Gym",
-                          required: true,
-                          value: gymAllowed,
-                          onChanged: (v) =>
-                              setState(() => gymAllowed = v),
-                        ),
-                        Divider(color: _kCardBorder, height: 1),
-                        _toggleRow(
-                          "Pet",
-                          required: true,
-                          value: petAllowed,
-                          onChanged: (v) =>
-                              setState(() => petAllowed = v),
-                        ),
+  "Pet Allowed *",
+  required: true,
+  value: petAllowed ?? false,
+  onChanged: (v) =>
+      setState(() => petAllowed = v),
+),
                       ],
                     ),
                   ),

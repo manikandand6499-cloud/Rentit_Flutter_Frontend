@@ -118,6 +118,42 @@ class _ApartmentPropertyDetailsScreenState
   }
 
   Future<void> handleNext() async {
+      if (formData["apartmentType"].toString().trim().isEmpty) {
+    showSnack("Please select Apartment Type");
+    return;
+  }
+
+  if (formData["bhkType"].toString().trim().isEmpty) {
+    showSnack("Please select BHK Type");
+    return;
+  }
+
+  if (formData["builtUpArea"].toString().trim().isEmpty) {
+    showSnack("Please enter Property Size");
+    return;
+  }
+
+  if (formData["propertyAge"].toString().trim().isEmpty) {
+    showSnack("Please select Property Age");
+    return;
+  }
+
+  if (formData["floor"].toString().trim().isEmpty) {
+    showSnack("Please enter Floor");
+    return;
+  }
+
+  if (formData["totalFloor"].toString().trim().isEmpty) {
+    showSnack("Please enter Total Floor");
+    return;
+  }
+
+  // Apartment Name mandatory except Independent House/Villa
+  if (formData["apartmentType"] != "Independent House/Villa" &&
+      formData["buildingType"].toString().trim().isEmpty) {
+    showSnack("Please enter Apartment Name");
+    return;
+  }
     try {
       setState(() => loading = true);
 

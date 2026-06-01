@@ -253,10 +253,10 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
     );
   }
 
-  /// Progress bar — 6/7 filled segments (PG has 7 steps, contact = step 6)
+  /// Progress bar — 7/8 filled segments (PG has 8 steps, contact = step 7)
   Widget _progressBar() {
-    const total   = 7;
-    const current = 6;
+    const total   = 8;
+    const current = 7;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
       child: Row(
@@ -437,7 +437,7 @@ class _PGContactDetailsScreenState extends State<PGContactDetailsScreen> {
             padding: const EdgeInsets.only(right: 16),
             child: Center(
               child: Text(
-                "6 / 7",
+                "7 / 8",
                 style: TextStyle(
                   color: kSecondaryText,
                   fontSize: 13,

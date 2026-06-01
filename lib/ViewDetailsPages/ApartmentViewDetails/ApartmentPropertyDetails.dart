@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
+import 'package:rentit/main/PropertyVideoPlayer.dart';
 import 'package:rentit/main/chatscreen.dart';
 import 'package:rentit/screen/visit_scheduler_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -102,6 +103,8 @@ class _ApartmentPropertyDetailScreenState
   // section fetches via the free Overpass/Nominatim fallback.
   static const _googleApiKey = '';   // optional
   static const _base         = 'https://rentit-18-05.onrender.com';
+  
+  get video => null;
 
   // ── Lifecycle ──────────────────────────────────────────────────────────────
 
@@ -476,8 +479,8 @@ Future<List<_NearbyPlace>> _fetchGoogleNearby(
     final tenants = _list(p['preferredTenant']).map((e) => e.toString()).join(', ');
     if (tenants.isNotEmpty) rows.add(_OvRow(Icons.people_alt_outlined, 'Preferred Tenant', tenants));
 
-    final floor = p['floor'] != null
-        ? '${p['floor']}${p['totalFloor'] != null ? ' / ${p['totalFloor']}' : ''}'
+    final floor = p[''] != null
+        ? '${p['']}${p[''] != null ? ' / ${p['=']}' : ''}'
         : null;
     tryAdd(Icons.stairs_outlined, 'No. of Floor', floor);
 
@@ -515,16 +518,34 @@ Future<List<_NearbyPlace>> _fetchGoogleNearby(
       });
     });
 
-    if (_loading) return _buildSkeleton();
-    if (_error != null) return _buildError();
+if (_loading) return _buildSkeleton();
+if (_error != null) return _buildError();
 
-    final p        = _prop!;
-    final images   = _list(p['images']);
-    final amenList = (p['amenities'] as List<dynamic>? ?? []).map((e) => e.toString()).toList();
-    final amenItems = _buildAmenities(amenList);
-    final ovRows    = _buildOverviewRows(p);
-    final address   = [p['locality'], p['city']].where((e) => e != null && e.toString().trim().isNotEmpty).join(', ');
-    final floor     = p['floor'] != null ? '${p['floor']}th Floor' : null;
+final p = _prop!;
+
+final images = _list(p['images']);
+final video = p['video']?.toString();
+
+final amenList =
+    (p['amenities'] as List<dynamic>? ?? [])
+        .map((e) => e.toString())
+        .toList();
+
+final amenItems = _buildAmenities(amenList);
+final ovRows = _buildOverviewRows(p);
+
+String address = '';
+
+if (p['area'] != null &&
+    p['area'].toString().trim().isNotEmpty) {
+  address = '${p['area']}, ${p['city'] ?? ''}';
+} else if (p['street'] != null &&
+           p['street'].toString().trim().isNotEmpty) {
+  address = '${p['street']}, ${p['city'] ?? ''}';
+} else {
+  address = p['city']?.toString() ?? '';
+}
+    final floor     = p[''] != null ? '${p['']}' : null;
     final titleParts = <String>[
       if (p['bhkType'] != null) p['bhkType'].toString(),
       if (p['apartmentType'] != null) p['apartmentType'].toString(),
@@ -568,7 +589,7 @@ Future<List<_NearbyPlace>> _fetchGoogleNearby(
               ],
               flexibleSpace: FlexibleSpaceBar(
                 stretchModes: const [StretchMode.zoomBackground],
-                background: _buildImageGallery(images, p),
+                background: _buildImageGallery(images, video),
               ),
             ),
 
@@ -621,122 +642,137 @@ Future<List<_NearbyPlace>> _fetchGoogleNearby(
 
   // ── Image Gallery ──────────────────────────────────────────────────────────
 
-  Widget _buildImageGallery(List images, Map<String, dynamic> p) {
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        // Images
-        PageView.builder(
-          controller: _imgCtrl,
-          itemCount: images.isEmpty ? 1 : images.length,
-          onPageChanged: (i) => setState(() => _activeImg = i),
-          itemBuilder: (_, i) {
-            if (images.isEmpty) return _noImgPlaceholder(double.infinity);
-            return Image.network(
-              images[i].toString(),
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => _noImgPlaceholder(double.infinity),
+Widget _buildImageGallery(
+  List images,
+  String? video,
+) {
+  final totalItems =
+      (video != null && video.isNotEmpty)
+          ? images.length + 1
+          : images.length;
+
+  return Stack(
+    fit: StackFit.expand,
+    children: [
+
+      PageView.builder(
+        controller: _imgCtrl,
+        itemCount: totalItems == 0 ? 1 : totalItems,
+        onPageChanged: (i) {
+          setState(() => _activeImg = i);
+        },
+        itemBuilder: (_, i) {
+
+          if (totalItems == 0) {
+            return _noImgPlaceholder(
+              double.infinity,
             );
-          },
-        ),
+          }
 
-        // Bottom gradient
-        Positioned(
-          bottom: 0, left: 0, right: 0,
-          child: Container(
-            height: 80,
-            decoration: const BoxDecoration(
-  border: Border(
-    left: BorderSide(
-      color: _C.border,
-      width: 1,
-    ),
-    right: BorderSide(
-      color: _C.border,
-      width: 1,
-    ),
-    bottom: BorderSide(
-      color: _C.border,
-      width: 1,
-    ),
-  ),
-),
-          ),
-        ),
-
-        // Dots + counter
-        if (images.length > 1)
-          Positioned(
-            bottom: 14, left: 0, right: 0,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+          // FIRST ITEM = VIDEO
+          if (video != null &&
+              video.isNotEmpty &&
+              i == 0) {
+            return Stack(
+              fit: StackFit.expand,
               children: [
-                ...List.generate(
-                  images.length.clamp(0, 8),
-                  (i) => AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width:  _activeImg == i ? 20 : 6,
-                    height: 6,
-                    margin: const EdgeInsets.only(right: 4),
-                    decoration: BoxDecoration(
-                      color: _activeImg == i ? Colors.white : Colors.white38,
-                      borderRadius: BorderRadius.circular(3),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
 
-        // Image counter badge (top-right on image)
-        Positioned(
-          bottom: 14, right: 14,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color:        Colors.black45,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(
-              '${_activeImg + 1} / ${images.isEmpty ? 1 : images.length}',
-              style: const TextStyle(
-                color:      Colors.white,
-                fontSize:   12,
-                fontWeight: FontWeight.w600,
-              ),
+                PropertyVideoPlayer(
+  videoUrl: video,
+),
+
+              ],
+            );
+          }
+
+          final imageIndex =
+              (video != null &&
+                      video.isNotEmpty)
+                  ? i - 1
+                  : i;
+
+          return Image.network(
+            images[imageIndex].toString(),
+            fit: BoxFit.cover,
+            errorBuilder:
+                (_, __, ___) =>
+                    _noImgPlaceholder(
+                      double.infinity,
+                    ),
+          );
+        },
+      ),
+
+      Positioned(
+        bottom: 14,
+        left: 0,
+        right: 0,
+        child: Row(
+          mainAxisAlignment:
+              MainAxisAlignment.center,
+          children: List.generate(
+            totalItems.clamp(0, 8),
+            (i) => AnimatedContainer(
+              duration:
+                  const Duration(
+                    milliseconds: 200,
+                  ),
+              width:
+                  _activeImg == i
+                      ? 20
+                      : 6,
+              height: 6,
+              margin:
+                  const EdgeInsets.only(
+                    right: 4,
+                  ),
+              decoration:
+                  BoxDecoration(
+                    color:
+                        _activeImg ==
+                                i
+                            ? Colors.white
+                            : Colors.white38,
+                    borderRadius:
+                        BorderRadius.circular(
+                          3,
+                        ),
+                  ),
             ),
           ),
         ),
+      ),
 
-        // Tap zones
-        if (images.length > 1) ...[
-          Positioned(
-            left: 0, top: 56, bottom: 56, width: 60,
-            child: GestureDetector(
-              onTap: () => _imgCtrl.animateToPage(
-                (_activeImg - 1 + images.length) % images.length,
-                duration: const Duration(milliseconds: 250),
-                curve:    Curves.easeInOut,
+      Positioned(
+        bottom: 14,
+        right: 14,
+        child: Container(
+          padding:
+              const EdgeInsets.symmetric(
+                horizontal: 10,
+                vertical: 5,
               ),
-              child: Container(color: Colors.transparent),
+          decoration: BoxDecoration(
+            color: Colors.black45,
+            borderRadius:
+                BorderRadius.circular(
+                  20,
+                ),
+          ),
+          child: Text(
+            '${_activeImg + 1} / ${totalItems == 0 ? 1 : totalItems}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight:
+                  FontWeight.w600,
             ),
           ),
-          Positioned(
-            right: 0, top: 56, bottom: 56, width: 60,
-            child: GestureDetector(
-              onTap: () => _imgCtrl.animateToPage(
-                (_activeImg + 1) % images.length,
-                duration: const Duration(milliseconds: 250),
-                curve:    Curves.easeInOut,
-              ),
-              child: Container(color: Colors.transparent),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
+        ),
+      ),
+    ],
+  );
+}
   // ── Title + Price ──────────────────────────────────────────────────────────
 
   Widget _buildTitleSection(Map<String, dynamic> p, String name, String address) {
@@ -764,55 +800,82 @@ Future<List<_NearbyPlace>> _fetchGoogleNearby(
             ),
           ),
           const SizedBox(height: 4),
+// Address
+Row(
+  children: [
+    const Icon(
+      Icons.location_on_outlined,
+      size: 14,
+      color: _C.text3,
+    ),
+    const SizedBox(width: 3),
 
-          // Address
-          Row(
-            children: [
-              const Icon(Icons.location_on_outlined, size: 14, color: _C.text3),
-              const SizedBox(width: 3),
-              Expanded(
-                child: Text(
-                  address,
-                  style: const TextStyle(fontSize: 13, color: _C.text2),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (p['latitude'] != null && p['longitude'] != null)
-                GestureDetector(
-                  onTap: () {
+    Expanded(
+      child: Text(
+        address,
+        style: const TextStyle(
+          fontSize: 13,
+          color: _C.text2,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    ),
+
+    GestureDetector(
+      onTap: () {
   final area = [
-    p['locality'],
+    p['street'],
+    p['landmark'],
     p['city'],
-  ].where((e) => e != null).join(', ');
+  ]
+      .where(
+        (e) =>
+            e != null &&
+            e.toString().trim().isNotEmpty,
+      )
+      .join(', ');
 
-  _launch(
-    'https://www.google.com/maps/search/?api=1&query=$area',
-  );
+  if (area.isNotEmpty) {
+    _launch(
+      'https://www.google.com/maps/search/?api=1&query=$area',
+    );
+  }
 },
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(
-                      color:        const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.map_outlined, size: 12, color: _C.blue),
-                        SizedBox(width: 3),
-                        Text('Map', style: TextStyle(
-                          fontSize:   11,
-                          fontWeight: FontWeight.w600,
-                          color:      _C.blue,
-                        )),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
-
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 3,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFFEFF6FF),
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.map_outlined,
+              size: 12,
+              color: _C.blue,
+            ),
+            SizedBox(width: 3),
+            Text(
+              'Map',
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: _C.blue,
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  ],
+),
+       
+       
           const SizedBox(height: 14),
 
           // Price

@@ -13,7 +13,6 @@ import 'package:rentit/Search/SearchModel.dart';
 import 'package:rentit/ViewDetailsPages/ApartmentViewDetails/ApartmentViewDetails.dart';
 import 'package:rentit/ViewDetailsPages/Commercial/CommercialViewDetails.dart';
 import 'package:rentit/ViewDetailsPages/FlatmateViewDetails/FlatmateViewDetails.dart';
-import 'package:rentit/main/notifications_screen.dart';
 import 'package:rentit/main/plans.dart';
 import 'package:rentit/main/PropertyDetails.dart';
 import 'package:rentit/main/ViewAllpropertys.dart';
@@ -24,6 +23,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 const String _kBaseUrl = "https://rentit-18-05.onrender.com";
+                                  
 const String _kSearchHistoryKey = "search_history";
 const int _kMaxHistory = 8;
 

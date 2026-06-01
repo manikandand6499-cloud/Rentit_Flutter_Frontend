@@ -139,7 +139,7 @@ int _safeInt(dynamic val) {
 String? _extractDate(dynamic raw) {
   if (raw == null) return null;
   try {
-    final dt = DateTime.parse(raw.toString()).toLocal();
+    final dt = DateTime.parse(raw.toString());
     return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
   } catch (_) { return null; }
 }
@@ -147,7 +147,7 @@ String? _extractDate(dynamic raw) {
 String? _extractTime(dynamic raw) {
   if (raw == null) return null;
   try {
-    final dt = DateTime.parse(raw.toString()).toLocal();
+    final dt = DateTime.parse(raw.toString());
     return '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
   } catch (_) { return null; }
 }
@@ -935,25 +935,43 @@ class _VisitCard extends StatelessWidget {
     required this.onCancel,
   });
 
-  String _formatDate(dynamic raw) {
-    if (raw == null) return 'Not scheduled';
-    try {
-      final dt = DateTime.parse(raw.toString()).toLocal();
-      const months = ['Jan','Feb','Mar','Apr','May','Jun',
-                      'Jul','Aug','Sep','Oct','Nov','Dec'];
-      const days   = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
-      return '${days[dt.weekday - 1]}, ${dt.day} ${months[dt.month - 1]} ${dt.year}';
-    } catch (_) { return 'Invalid date'; }
-  }
+String _formatDate(dynamic raw) {
+  if (raw == null) return 'Not scheduled';
 
-  String _formatTime(dynamic raw) {
-    if (raw == null) return '';
-    try {
-      final dt   = DateTime.parse(raw.toString()).toLocal();
-      final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
-      return '$hour:${dt.minute.toString().padLeft(2, '0')} ${dt.hour >= 12 ? 'PM' : 'AM'}';
-    } catch (_) { return ''; }
+  try {
+    final dt = DateTime.parse(raw.toString());
+
+    const months = [
+      'Jan','Feb','Mar','Apr','May','Jun',
+      'Jul','Aug','Sep','Oct','Nov','Dec'
+    ];
+
+    const days = [
+      'Mon','Tue','Wed','Thu','Fri','Sat','Sun'
+    ];
+
+    return '${days[dt.weekday - 1]}, ${dt.day} ${months[dt.month - 1]} ${dt.year}';
+  } catch (_) {
+    return 'Invalid date';
   }
+}
+
+String _formatTime(dynamic raw) {
+  if (raw == null) return '';
+
+  try {
+    final dt = DateTime.parse(raw.toString());
+
+    final hour =
+        dt.hour > 12 ? dt.hour - 12 : (dt    .hour == 0 ? 12 : dt.hour);
+
+    return '$hour:${dt.minute.toString().padLeft(2, '0')} ${dt.hour >= 12 ? 'PM' : 'AM'}';
+  } catch (_) {
+    return '';
+  }
+}
+
+
 
   @override
   Widget build(BuildContext context) {

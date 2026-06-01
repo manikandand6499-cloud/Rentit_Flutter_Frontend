@@ -82,7 +82,7 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
   bool loading = false;
 
   // ── Steps ──────────────────────────────────────────────────────────────────
-  final int currentStep = 4; // 5/7 → index 4
+  final int currentStep = 5; // 5/8 → index 4
 
   final List<Map<String, dynamic>> steps1 = [
     {"label": "Basic", "index": 0},
@@ -255,9 +255,9 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
   // UI HELPERS
   // ═══════════════════════════════════════════════════════════════════════════
 
-  /// Segmented progress bar — 5/7 filled
+  /// Segmented progress bar — 5/8 filled
   Widget _progressBar() {
-    const total   = 7;
+    const total   = 8;
     const current = 5;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 6),
@@ -567,13 +567,13 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
           ),
         ),
 
-        // Step counter — "5 / 7"
+        // Step counter — "5 / 8"
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Center(
               child: Text(
-                "5 / 7",
+                "5 / 8",
                 style: TextStyle(
                   color: kSecondaryText,
                   fontSize: 13,
@@ -584,7 +584,7 @@ class _PGAmenitiesScreenState extends State<PGAmenitiesScreen> {
           ),
         ],
 
-        // Segmented progress bar — 5/7 filled
+        // Segmented progress bar — 5/8 filled
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(12),
           child: Padding(
